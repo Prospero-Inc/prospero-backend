@@ -40,6 +40,8 @@ export interface I18nTranslations {
     errorVerifyingToken: string;
     passwordUpdatedSuccess: string;
     twoFactorAlreadyEnabled: string;
+    balanceCheckpointRequired: string;
+    balanceCheckpointNotFound: string;
   };
   validation: {
     isNotEmpty: string;
