@@ -9,5 +9,6 @@ import { TransactionsModule } from '../transactions/transactions.module';
   imports: [UserModule, SalaryModule, TransactionsModule],
   controllers: [PeriodsController],
   providers: [PeriodsService],
+  exports: [PeriodsService],
 })
 export class PeriodsModule {}
