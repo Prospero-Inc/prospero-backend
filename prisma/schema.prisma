@@ -27,6 +27,7 @@ model User {
   shortcutTokens         ShortcutToken[]
   walletCards            WalletCard[]
   merchantRules          MerchantRule[]
+  balanceCheckpoints     BalanceCheckpoint[]
   createdAt              DateTime                @default(now()) @map("created_at")
   updatedAt              DateTime                @updatedAt @map("updated_at")
   apiKey                 String?                 @unique @map("api_key")
@@ -447,4 +448,25 @@ model MerchantRule {
 
   @@unique([userId, merchantKey])
   @@map("merchant_rules")
+}
+
+/// Saldo disponible real de la cuenta de una bolsa (Necesidad = BAC,
+/// Deseo = Agrícola) que el usuario escribió al cuadrar. El último de cada
+/// bolsa (por countedThrough) es la base del siguiente cuadre de esa bolsa.
+/// Montos solo en centavos: tabla nueva, nace en el formato final de D3.
+model BalanceCheckpoint {
+  id             Int            @id @default(autoincrement())
+  userId         Int            @map("user_id")
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// v1 acepta Necesidad y Deseo; Ahorro queda fuera por DTO, no por esquema.
+  category       BudgetCategory
+  balanceCents   Int            @map("balance_cents")
+  /// Calculado por el servidor al guardar; null en el primer cuadre de la bolsa.
+  expectedCents  Int?           @map("expected_cents")
+  /// Corte: reloj de pared de El Salvador en campos UTC (convención Gmail/Atajo).
+  countedThrough DateTime       @map("counted_through")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  @@index([userId, category, countedThrough])
+  @@map("balance_checkpoints")
 }
