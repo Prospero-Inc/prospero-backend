@@ -382,5 +382,30 @@ describe('NotificationsService', () => {
       await service.notifyGmailDisconnected(5);
       expect(mailProvider.send).not.toHaveBeenCalled();
     });
+
+    it('falls back to email when push fails and logs the winning channel', async () => {
+      pushProvider.send.mockRejectedValue(new Error('push down'));
+
+      await service.notifyGmailDisconnected(5);
+
+      expect(mailProvider.send).toHaveBeenCalledTimes(1);
+      expect(logRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 5,
+          type: NotificationType.GmailDisconnected,
+          channel: NotificationChannel.Email,
+        }),
+      );
+    });
+
+    it('sends nothing more when push fails and email fallback is off', async () => {
+      pushProvider.send.mockRejectedValue(new Error('push down'));
+      preferenceRepository.findOrDefault.mockResolvedValue(noToggles);
+
+      await expect(service.notifyGmailDisconnected(5)).resolves.toBeUndefined();
+
+      expect(mailProvider.send).not.toHaveBeenCalled();
+      expect(logRepository.create).not.toHaveBeenCalled();
+    });
   });
 });
