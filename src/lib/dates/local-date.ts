@@ -28,3 +28,42 @@ export function utcMonthRange(
 export function differenceInUTCDays(later: Date, earlier: Date): number {
   return Math.round((later.getTime() - earlier.getTime()) / DAY_MS);
 }
+
+const wallClockFormatter = new Intl.DateTimeFormat('en-US', {
+  timeZone: APP_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * The El Salvador wall-clock time of `instant`, written into the UTC fields
+ * ("UTC literal"), the same convention the Gmail parsers use: a purchase made
+ * 2026-11-10 21:30 in San Salvador is stored as 2026-11-10T21:30:00Z, so its
+ * UTC calendar day is the day the user saw. Uses Intl, so the result doesn't
+ * depend on the server's TZ.
+ */
+export function toElSalvadorWallClock(instant: Date): Date {
+  const parts = Object.fromEntries(
+    wallClockFormatter
+      .formatToParts(instant)
+      .filter((part) => part.type !== 'literal')
+      .map((part) => [part.type, Number(part.value)]),
+  ) as Record<'year' | 'month' | 'day' | 'hour' | 'minute' | 'second', number>;
+
+  return new Date(
+    Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second,
+      instant.getUTCMilliseconds(),
+    ),
+  );
+}
