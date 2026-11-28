@@ -87,6 +87,15 @@ describe('expectedForBolsa', () => {
     ).toBe(0);
   });
 
+  it('adds nothing to either bolsa for an Extra earmarked to Ahorro', () => {
+    const incomes = [extra(100, '2026-11-20T00:00:00Z', BudgetCategory.Ahorro)];
+    for (const key of ['necesidad', 'deseo'] as const) {
+      expect(
+        expectedForBolsa(base, now, incomes, [], strategy, key).budgetedCents,
+      ).toBe(0);
+    }
+  });
+
   it('splits an Extra without destination', () => {
     const incomes = [extra(100, '2026-11-20T00:00:00Z', null)];
     expect(
