@@ -46,5 +46,6 @@ import { GmailSyncController } from './controllers/gmail-sync.controller';
     ProcessedEmailsService,
     GmailSyncScheduler,
   ],
+  exports: [ProcessedEmailsService],
 })
 export class GmailSyncModule {}

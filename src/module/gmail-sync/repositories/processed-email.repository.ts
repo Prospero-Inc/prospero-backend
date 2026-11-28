@@ -103,4 +103,32 @@ export class ProcessedEmailRepository {
       data: { resolvedAt: new Date() },
     });
   }
+
+  /** Count and sum of the emails processed after `since` that never became
+   * a movement: NeedsReview/Failed, and unresolved PossibleDuplicate. */
+  async summarizeUnconverted(userId: number, since: Date) {
+    const where = { userId, processedAt: { gt: since } };
+    const [unconverted, possibleDuplicates] = await Promise.all([
+      this.prisma.processedEmail.aggregate({
+        where: {
+          ...where,
+          result: {
+            in: [ProcessedEmailResult.NeedsReview, ProcessedEmailResult.Failed],
+          },
+        },
+        _count: { _all: true },
+        _sum: { parsedAmount: true },
+      }),
+      this.prisma.processedEmail.aggregate({
+        where: {
+          ...where,
+          result: ProcessedEmailResult.PossibleDuplicate,
+          resolvedAt: null,
+        },
+        _count: { _all: true },
+        _sum: { parsedAmount: true },
+      }),
+    ]);
+    return { unconverted, possibleDuplicates };
+  }
 }

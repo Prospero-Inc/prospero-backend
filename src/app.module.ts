@@ -22,6 +22,7 @@ import { NotificationsModule } from './module/notifications/notifications.module
 import { MerchantRulesModule } from './module/merchant-rules/merchant-rules.module';
 import { WalletCardsModule } from './module/wallet-cards/wallet-cards.module';
 import { ShortcutsModule } from './module/shortcuts/shortcuts.module';
+import { ReconciliationModule } from './module/reconciliation/reconciliation.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { ShortcutsModule } from './module/shortcuts/shortcuts.module';
     MerchantRulesModule,
     WalletCardsModule,
     ShortcutsModule,
+    ReconciliationModule,
     HealthModule,
     MoneyModule,
   ],

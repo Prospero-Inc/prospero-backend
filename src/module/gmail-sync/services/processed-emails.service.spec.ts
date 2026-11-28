@@ -14,6 +14,7 @@ describe('ProcessedEmailsService', () => {
   let processedEmailRepository: {
     findOneOwned: jest.Mock;
     markResolved: jest.Mock;
+    summarizeUnconverted: jest.Mock;
   };
   let transactionsService: { createFromGmail: jest.Mock };
 
@@ -21,6 +22,7 @@ describe('ProcessedEmailsService', () => {
     processedEmailRepository = {
       findOneOwned: jest.fn(),
       markResolved: jest.fn(),
+      summarizeUnconverted: jest.fn(),
     };
     transactionsService = { createFromGmail: jest.fn() };
 
@@ -166,6 +168,43 @@ describe('ProcessedEmailsService', () => {
 
       expect(transactionsService.createFromGmail).not.toHaveBeenCalled();
       expect(processedEmailRepository.markResolved).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('summarizeUnconverted', () => {
+    const aggregate = (count: number, sum: number | null) => ({
+      _count: { _all: count },
+      _sum: { parsedAmount: sum },
+    });
+
+    it('returns counts and totals in cents', async () => {
+      processedEmailRepository.summarizeUnconverted.mockResolvedValue({
+        unconverted: aggregate(2, 12.3),
+        possibleDuplicates: aggregate(1, 0.1 + 0.2),
+      });
+
+      const since = new Date('2026-11-15T16:00:00Z');
+      await expect(service.summarizeUnconverted(7, since)).resolves.toEqual({
+        unconverted: { count: 2, totalCents: 1230 },
+        possibleDuplicates: { count: 1, totalCents: 30 },
+      });
+      expect(
+        processedEmailRepository.summarizeUnconverted,
+      ).toHaveBeenCalledWith(7, since);
+    });
+
+    it('keeps an unknown unconverted total as null', async () => {
+      processedEmailRepository.summarizeUnconverted.mockResolvedValue({
+        unconverted: aggregate(1, null),
+        possibleDuplicates: aggregate(0, null),
+      });
+
+      await expect(
+        service.summarizeUnconverted(7, new Date()),
+      ).resolves.toEqual({
+        unconverted: { count: 1, totalCents: null },
+        possibleDuplicates: { count: 0, totalCents: 0 },
+      });
     });
   });
 });

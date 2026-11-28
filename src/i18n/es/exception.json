@@ -30,5 +30,7 @@
     "cursorInvalidNumber": "El cursor no referencia un número válido.",
     "apiUnauthorizedResponse": "No hay token de autenticación en la solicitud.",
     "errorVerifyingToken": "Código de verificación inválido o vencido.",
-    "twoFactorAlreadyEnabled": "La autenticación de dos factores ya está activada."
+    "twoFactorAlreadyEnabled": "La autenticación de dos factores ya está activada.",
+    "balanceCheckpointRequired": "Escribí al menos un saldo: necesidad (BAC) o deseo (Agrícola).",
+    "balanceCheckpointNotFound": "El cuadre no existe."
 }

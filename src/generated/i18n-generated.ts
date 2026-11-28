@@ -38,6 +38,8 @@ export type I18nTranslations = {
         "apiUnauthorizedResponse": string;
         "errorVerifyingToken": string;
         "twoFactorAlreadyEnabled": string;
+        "balanceCheckpointRequired": string;
+        "balanceCheckpointNotFound": string;
     };
     "shortcut": {
         "saved": string;

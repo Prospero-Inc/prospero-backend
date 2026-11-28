@@ -238,6 +238,21 @@ through its PostgREST API. Every migration that creates a table must also run
   checks `DuplicateDetectorService.findShortcutDuplicate` (±1 cent, ±1 day) first and records
   the email as `PossibleDuplicate` with `resolvedAt` already set (silent, no badge, not counted
   for the notification).
+- **reconciliation** (`src/module/reconciliation/`, design `../docs/architecture/cuadrar-con-banco.md`,
+  ADR 0002) — "Cuadrar con el banco", per bolsa: Necesidad = BAC, Deseo = Agrícola (Ahorro is out of
+  v1). `BalanceCheckpoint` (integer cents only, RLS) stores the real available balance the user typed;
+  each bolsa's latest one (by `countedThrough`, El Salvador wall clock in UTC fields via
+  `toElSalvadorWallClock`, now in `src/lib/dates/local-date.ts`) is its base. `reconciliation.util.ts`
+  (pure, cents): expected = base + Σ `distributeIncomeByCategory([salary])` rounded **per payment** −
+  that category's transactions, over rows **dated** in `(countedThrough, now]` (`periodOverride`
+  ignored, uncategorized rows count in no bolsa), plus the hint filters. `GET /reconciliation` (bases,
+  since-base breakdown, `currentPeriodRemaining` from `PeriodsService.getCurrentPeriodSummary` —
+  read-only, `periods.service.ts` untouched —, hints, last 10 checkpoints), `POST
+  /reconciliation/checkpoints` (`{ necesidad?, deseo? }`, at least one; raw JSON numbers only, 2
+  decimals, 0–10 M; the server computes expected and one shared cut, rows in one `$transaction`; it
+  never creates a movement) and `DELETE /reconciliation/checkpoints/:id` (`(id, userId)`, else 404;
+  the previous base comes back). Email hints (`ProcessedEmailsService.summarizeUnconverted`) compare
+  `processedAt` with the base's real `createdAt`, not the wall-clock cut. Never log balances.
 - **user** — user CRUD/service backing auth (registration, profile, budget settings).
 - **mail** — `@nestjs-modules/mailer` + `hbs` templates (`module/mail/templates`) for
   activation and password-reset emails; the reset link points at the separate

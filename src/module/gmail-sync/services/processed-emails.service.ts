@@ -7,6 +7,7 @@ import {
 import { ProcessedEmailResult, Transaction } from '@prisma/client';
 import { TransactionsService } from 'src/module/transactions/services/transactions.service';
 import { ProcessedEmailRepository } from '../repositories/processed-email.repository';
+import { toCents } from 'src/module/money/to-cents.util';
 
 /**
  * Product decision already confirmed with the co-founder: there is no
@@ -103,5 +104,29 @@ export class ProcessedEmailsService {
     }
 
     await this.processedEmailRepository.markResolved(processedEmail.id);
+  }
+
+  /** For the bank cuadre's hints. `total` is null when no email carried a
+   * parsed amount (old rows, or failures before the amount was read). */
+  async summarizeUnconverted(
+    userId: number,
+    since: Date,
+  ): Promise<{
+    unconverted: { count: number; totalCents: number | null };
+    possibleDuplicates: { count: number; totalCents: number };
+  }> {
+    const { unconverted, possibleDuplicates } =
+      await this.processedEmailRepository.summarizeUnconverted(userId, since);
+    const unconvertedSum = unconverted._sum.parsedAmount;
+    return {
+      unconverted: {
+        count: unconverted._count._all,
+        totalCents: unconvertedSum === null ? null : toCents(unconvertedSum),
+      },
+      possibleDuplicates: {
+        count: possibleDuplicates._count._all,
+        totalCents: toCents(possibleDuplicates._sum.parsedAmount ?? 0),
+      },
+    };
   }
 }
