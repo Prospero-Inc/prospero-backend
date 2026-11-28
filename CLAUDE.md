@@ -245,11 +245,14 @@ through its PostgREST API. Every migration that creates a table must also run
 - **notifications** (`src/module/notifications/`) — channel-agnostic dispatcher
   (`NotificationsService`) over `NotificationProvider`s: `MailNotificationProvider` (Email) and
   `PushNotificationProvider` (standard **Web Push with VAPID** via the `web-push` npm package —
-  no Firebase). Business callers (today only `GmailSyncScheduler`, once per sync pass via
-  `notifyGmailReviewPending`) build a `NotificationPayload` and never touch providers. Channel
+  no Firebase). Business callers (`GmailSyncScheduler`, once per sync pass via
+  `notifyGmailReviewPending`, and `notifyGmailDisconnected` when a user's sync throws
+  `GmailConnectionRevokedError` — once per disconnection, since the cron only iterates
+  `Connected`; not sent from `sync-now`) build a `NotificationPayload` and never touch providers. Channel
   selection, not fan-out: channels are tried in `CHANNEL_PRIORITY` order (Push, then Email);
   the first one that is enabled in `NotificationPreference` for that type (`CHANNEL_TOGGLES`,
-  e.g. `gmailReviewPushEnabled`/`gmailReviewEmailEnabled`), eligible (`canDeliver`: VAPID
+  e.g. `gmailReviewPushEnabled`/`gmailReviewEmailEnabled`; `GmailDisconnected` has no push
+  toggle — always on — and its email fallback honors `gmailReviewEmailEnabled`), eligible (`canDeliver`: VAPID
   configured + ≥1 `PushSubscription`) and delivers wins — so push replaces email, and email is
   the fallback when push is off/unsubscribed/fails on every device. `PushNotificationProvider`
   sends `{ title, body, url, tag }` (url = `payload.ctaPath`, relative to the frontend origin)

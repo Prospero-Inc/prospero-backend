@@ -29,6 +29,7 @@ const PUSH_TAG_BY_TYPE: Record<NotificationType, string> = {
   [NotificationType.GmailReviewPending]: 'gmail-review',
   [NotificationType.BudgetThresholdAlert]: 'budget-alert',
   [NotificationType.FixedExpenseReminder]: 'fixed-expense-reminder',
+  [NotificationType.GmailDisconnected]: 'gmail-disconnected',
 };
 
 /** Push service answers meaning "this subscription no longer exists" —

@@ -22,6 +22,9 @@ export const GMAIL_REVIEW_CTA_PATH = '/review';
  * (prospero-front `src/pages/fixed-expenses.tsx`). */
 export const FIXED_EXPENSES_CTA_PATH = '/fixed-expenses';
 
+/** Frontend route where the user (re)connects Gmail. */
+export const GMAIL_SETTINGS_CTA_PATH = '/settings/gmail';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** What a reminder needs to know about a fixed expense. */
@@ -37,7 +40,8 @@ export interface DueFixedExpense {
  * budget alerts have no push toggle yet, so they stay email-only until one is
  * added here (plus its column), with no other change to the dispatcher.
  * `gmailReviewEmailEnabled` is the switch the app shows as "email as a
- * fallback", so reminders honor it too.
+ * fallback", so reminders honor it too. `GmailDisconnected` is a critical
+ * alert: push has no toggle (always on), email still honors the fallback one.
  */
 const CHANNEL_TOGGLES: Record<
   NotificationType,
@@ -56,6 +60,10 @@ const CHANNEL_TOGGLES: Record<
       'fixedExpenseReminderEnabled',
       'gmailReviewEmailEnabled',
     ],
+  },
+  [NotificationType.GmailDisconnected]: {
+    [NotificationChannel.Push]: [],
+    [NotificationChannel.Email]: ['gmailReviewEmailEnabled'],
   },
 };
 
@@ -183,6 +191,21 @@ export class NotificationsService {
       ctaLabel: 'Ver gastos fijos',
       ctaPath: FIXED_EXPENSES_CTA_PATH,
       metadata: { occurrence, fixedExpenseIds: pending.map(({ id }) => id) },
+    });
+  }
+
+  /**
+   * Google answered `invalid_grant`: the connection is now `Revoked` and bank
+   * emails stop being imported until the user reconnects. Sent once per
+   * disconnection — the hourly sync only iterates `Connected` connections.
+   */
+  async notifyGmailDisconnected(userId: number): Promise<void> {
+    await this.dispatch(userId, {
+      type: NotificationType.GmailDisconnected,
+      subject: 'Gmail se desconectó',
+      body: 'Los avisos de tus bancos no están entrando. Tocá para reconectar.',
+      ctaLabel: 'Reconectar Gmail',
+      ctaPath: GMAIL_SETTINGS_CTA_PATH,
     });
   }
 

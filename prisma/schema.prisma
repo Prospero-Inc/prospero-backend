@@ -321,6 +321,7 @@ enum NotificationType {
   GmailReviewPending
   BudgetThresholdAlert
   FixedExpenseReminder
+  GmailDisconnected
 }
 
 // Per-user opt-in/opt-out, one row per user (created lazily on first write;
