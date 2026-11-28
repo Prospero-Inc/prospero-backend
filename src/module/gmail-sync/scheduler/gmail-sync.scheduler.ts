@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { GmailOAuthService } from 'src/module/gmail/services/gmail-oauth.service';
+import { GmailConnectionRevokedError } from 'src/module/gmail/types';
 import { NotificationsService } from 'src/module/notifications/services/notifications.service';
 import { SchedulerLockService } from 'src/module/scheduler-lock/scheduler-lock.service';
 import { mapWithConcurrency } from 'src/lib/concurrency/map-with-concurrency';
@@ -63,6 +64,10 @@ export class GmailSyncScheduler {
           this.logger.error(
             `Gmail sync failed for userId=${connection.userId}: ${message}`,
           );
+          // Only a confirmed revocation: transient errors retry next pass.
+          if (error instanceof GmailConnectionRevokedError) {
+            await this.notifyDisconnected(connection.userId);
+          }
         }
       },
     );
@@ -86,6 +91,20 @@ export class GmailSyncScheduler {
       const message = error instanceof Error ? error.message : 'unknown error';
       this.logger.error(
         `Failed to notify userId=${userId} about ${transactionsCreated} pending-review transaction(s): ${message}`,
+      );
+    }
+  }
+
+  /** Same isolation as `notifyReviewPending`. Fires once per disconnection:
+   * the connection is now `Revoked`, so `listConnectionsForAutoSync` (only
+   * `Connected`) skips it on the next passes. */
+  private async notifyDisconnected(userId: number): Promise<void> {
+    try {
+      await this.notificationsService.notifyGmailDisconnected(userId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'unknown error';
+      this.logger.error(
+        `Failed to notify userId=${userId} about Gmail disconnection: ${message}`,
       );
     }
   }
