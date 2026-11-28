@@ -30,5 +30,7 @@
     "cursorInvalidNumber": "Cursor does not reference a valid number.",
     "apiUnauthorizedResponse": "No auth token in request.",
     "errorVerifyingToken": "Invalid or expired verification code.",
-    "twoFactorAlreadyEnabled": "Two-factor authentication is already enabled."
+    "twoFactorAlreadyEnabled": "Two-factor authentication is already enabled.",
+    "balanceCheckpointRequired": "Enter at least one balance: necesidad (BAC) or deseo (Agrícola).",
+    "balanceCheckpointNotFound": "The balance checkpoint does not exist."
 }
