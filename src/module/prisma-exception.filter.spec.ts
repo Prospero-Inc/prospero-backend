@@ -2,10 +2,11 @@ import { ArgumentsHost, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaExceptionFilter } from './prisma-exception.filter';
 
-const prismaError = (code: string) =>
+const prismaError = (code: string, meta?: Record<string, unknown>) =>
   new Prisma.PrismaClientKnownRequestError(`Prisma ${code}`, {
     code,
     clientVersion: 'test',
+    meta,
   });
 
 describe('PrismaExceptionFilter', () => {
@@ -34,6 +35,15 @@ describe('PrismaExceptionFilter', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({ statusCode: expected }),
     );
+  });
+
+  it('maps a P2003 on a user_id FK (user deleted, token still alive) to 401', () => {
+    new PrismaExceptionFilter().catch(
+      prismaError('P2003', { field_name: 'transactions_user_id_fkey (index)' }),
+      host,
+    );
+
+    expect(status).toHaveBeenCalledWith(401);
   });
 
   it('logs the unexpected ones, without leaking Prisma details to the client', () => {

@@ -7,6 +7,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { Response } from 'express';
@@ -45,14 +46,29 @@ export class PrismaExceptionFilter implements ExceptionFilter {
         return new ConflictException(
           translate('exception.conflict') || undefined,
         );
+      case 'P2003':
+        // A write whose user was deleted while its access token is still
+        // alive (up to 15 min): the session is gone, not a server error.
+        if (String(error.meta?.field_name ?? '').includes('user_id')) {
+          return new UnauthorizedException(
+            translate('exception.unauthorized') || undefined,
+          );
+        }
+        return this.unexpected(error);
       default:
-        this.logger.error(
-          `Unhandled Prisma error ${error.code}: ${error.message}`,
-          error.stack,
-        );
-        return new InternalServerErrorException(
-          translate('exception.internalError') || undefined,
-        );
+        return this.unexpected(error);
     }
+  }
+
+  private unexpected(
+    error: Prisma.PrismaClientKnownRequestError,
+  ): HttpException {
+    this.logger.error(
+      `Unhandled Prisma error ${error.code}: ${error.message}`,
+      error.stack,
+    );
+    return new InternalServerErrorException(
+      translate('exception.internalError') || undefined,
+    );
   }
 }
