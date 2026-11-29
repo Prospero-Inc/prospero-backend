@@ -38,12 +38,19 @@ describe('PrismaExceptionFilter', () => {
   });
 
   it('maps a P2003 on a user_id FK (user deleted, token still alive) to 401', () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+
     new PrismaExceptionFilter().catch(
       prismaError('P2003', { field_name: 'transactions_user_id_fkey (index)' }),
       host,
     );
 
     expect(status).toHaveBeenCalledWith(401);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('transactions_user_id_fkey'),
+    );
   });
 
   it('keeps a P2003 on any other FK as a 500', () => {

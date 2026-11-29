@@ -50,6 +50,10 @@ export class PrismaExceptionFilter implements ExceptionFilter {
         // A write whose user was deleted while its access token is still
         // alive (up to 15 min): the session is gone, not a server error.
         if (String(error.meta?.field_name ?? '').includes('user_id')) {
+          // Constraint name only: no ids or request data in the log.
+          this.logger.warn(
+            `P2003 on ${String(error.meta?.field_name)} mapped to 401 (user probably deleted)`,
+          );
           return new UnauthorizedException(
             translate('exception.unauthorized') || undefined,
           );
