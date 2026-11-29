@@ -30,6 +30,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import {
   ActivateUserDto,
+  DeleteAccountDto,
   LogoutDto,
   RefreshTokenDto,
   ResendVerificationDto,
@@ -208,6 +209,37 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Usuario no autorizado.' })
   async acceptTerms(@Request() req): Promise<void> {
     await this.usersService.acceptTerms(req.user.userId);
+  }
+
+  // POST, not DELETE: the front's HTTP client drops DELETE bodies.
+  @Post('delete-account')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiBearerAuth('JWT-auth')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({
+    summary:
+      'Eliminar la cuenta y todos sus datos (código 2FA si está activa; si no, contraseña)',
+  })
+  @ApiResponse({ status: 204, description: 'Cuenta eliminada.' })
+  @ApiResponse({
+    status: 400,
+    description: 'La cuenta no tiene contraseña ni 2FA para verificar.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Sin sesión, o código/contraseña incorrectos o ausentes.',
+  })
+  @ApiResponse({ status: 409, description: 'Sync de Gmail en curso.' })
+  @ApiResponse({
+    status: 503,
+    description: 'Google no confirmó la revocación de Gmail; no se borró nada.',
+  })
+  async deleteAccount(
+    @Request() req,
+    @Body() dto: DeleteAccountDto,
+  ): Promise<void> {
+    await this.authService.deleteAccount(req.user.userId, dto);
   }
 
   @Patch('profile')

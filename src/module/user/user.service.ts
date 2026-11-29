@@ -208,6 +208,11 @@ export class UserService {
     });
   }
 
+  /** Every other row of the user goes with it (FK cascades, ADR 0004). */
+  async deleteById(id: number): Promise<void> {
+    await this.prisma.user.delete({ where: { id } });
+  }
+
   async updateProfile(id: number, data: UpdateUserDto) {
     const { needsPercent, wantsPercent, savingsPercent } = data;
     const percentagesProvided = [needsPercent, wantsPercent, savingsPercent];

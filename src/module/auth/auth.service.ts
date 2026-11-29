@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -13,7 +14,11 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import * as speakeasy from 'speakeasy';
 import { Enable2FAType, PayloadType, TOKEN_TYPE } from './types';
-import { ActivateUserDto, ResendVerificationDto } from './dto';
+import {
+  ActivateUserDto,
+  DeleteAccountDto,
+  ResendVerificationDto,
+} from './dto';
 import { User } from '@prisma/client';
 import { AccessTokenResponse, RequiresTwoFactorResponse } from './interfaces';
 import { RequestResetPasswordDto } from './dto/request-reset-password.dto';
@@ -22,6 +27,8 @@ import { v4 as uuid4 } from 'uuid';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { translate } from 'src/lib/i18n';
 import { RefreshTokenRepository } from './repositories/refresh-token.repository';
+import { SchedulerLockService } from '../scheduler-lock/scheduler-lock.service';
+import { GmailOAuthService } from '../gmail/services/gmail-oauth.service';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_TOKEN_TTL_DAYS,
@@ -29,6 +36,9 @@ import {
 } from './auth.constants';
 
 const PRE_AUTH_TOKEN_TTL = '5m';
+
+/** Holds the user's Gmail sync lease while revoking + deleting. */
+const DELETE_ACCOUNT_LOCK_TTL_MS = 2 * 60_000;
 
 /** speakeasy's default TOTP period. */
 const TOTP_STEP_SECONDS = 30;
@@ -50,6 +60,8 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly mailService: MailService,
     private readonly refreshTokenRepository: RefreshTokenRepository,
+    private readonly schedulerLock: SchedulerLockService,
+    private readonly gmailOAuthService: GmailOAuthService,
   ) {}
 
   async login(
@@ -192,6 +204,58 @@ export class AuthService {
     const { count } =
       await this.refreshTokenRepository.revokeAllForUser(userId);
     return { revoked: count };
+  }
+
+  /**
+   * Re-authenticates, revokes Gmail at Google and deletes the user; every
+   * other row goes with it through the FK cascades (ADR 0004). Under the
+   * user's Gmail sync lease, so a sync in flight can't race the revoke.
+   * If Google doesn't confirm the revoke, `disconnect` throws 503 and
+   * nothing is deleted.
+   */
+  async deleteAccount(userId: number, dto: DeleteAccountDto): Promise<void> {
+    const user = await this.userService.findById(userId);
+    await this.verifyForDeletion(user, dto);
+
+    const lock = `gmail-sync:user:${userId}`;
+    const owner = await this.schedulerLock.tryAcquire(
+      lock,
+      DELETE_ACCOUNT_LOCK_TTL_MS,
+    );
+    if (!owner) {
+      throw new ConflictException(translate('exception.syncInProgress'));
+    }
+    try {
+      await this.gmailOAuthService.disconnect(userId);
+      await this.userService.deleteById(userId);
+    } finally {
+      await this.schedulerLock.release(lock, owner);
+    }
+    this.#logger.log(`Account deleted userId=${userId}`);
+  }
+
+  /** With 2FA on, only the TOTP code counts: password alone isn't enough. */
+  private async verifyForDeletion(
+    user: User,
+    { password, token }: DeleteAccountDto,
+  ): Promise<void> {
+    let verified: boolean;
+    if (user.enable2FA && user.twoFASecret) {
+      verified = token !== undefined && (await this.acceptTotp(user, token));
+    } else if (user.password) {
+      verified =
+        password !== undefined &&
+        (await bcrypt.compare(password, user.password));
+    } else {
+      throw new BadRequestException(
+        translate('exception.passwordRequiredToDelete'),
+      );
+    }
+    if (!verified) {
+      throw new UnauthorizedException(
+        translate('exception.invalidCredentials'),
+      );
+    }
   }
 
   private async buildAccessTokenResponse(

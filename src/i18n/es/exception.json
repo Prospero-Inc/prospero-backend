@@ -32,5 +32,7 @@
     "errorVerifyingToken": "Código de verificación inválido o vencido.",
     "twoFactorAlreadyEnabled": "La autenticación de dos factores ya está activada.",
     "balanceCheckpointRequired": "Escribí al menos un saldo: necesidad (BAC) o deseo (Agrícola).",
-    "balanceCheckpointNotFound": "El cuadre no existe."
+    "balanceCheckpointNotFound": "El cuadre no existe.",
+    "passwordRequiredToDelete": "Primero creá una contraseña con \"Cambiar contraseña\" para poder eliminar la cuenta.",
+    "syncInProgress": "Estamos sincronizando tu Gmail. Probá de nuevo en un minuto."
 }

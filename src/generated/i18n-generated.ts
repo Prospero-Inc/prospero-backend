@@ -40,6 +40,8 @@ export type I18nTranslations = {
         "twoFactorAlreadyEnabled": string;
         "balanceCheckpointRequired": string;
         "balanceCheckpointNotFound": string;
+        "passwordRequiredToDelete": string;
+        "syncInProgress": string;
     };
     "shortcut": {
         "saved": string;
