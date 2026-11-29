@@ -64,6 +64,7 @@ export type I18nTranslations = {
         "MAX": string;
         "INVALID_PERIOD": string;
         "INVALID_LOCAL_DATE": string;
+        "TERMS_REQUIRED": string;
     };
 };
 /* prettier-ignore */

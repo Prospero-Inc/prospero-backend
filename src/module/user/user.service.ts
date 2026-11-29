@@ -11,6 +11,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { v4 as uuid4 } from 'uuid';
 import * as bcrypt from 'bcrypt';
 import { MailService } from '../mail/mail.service';
+import { LEGAL_VERSION } from '../auth/legal.constants';
 
 const SIGNUP_RESPONSE = { message: 'User created successfully' };
 
@@ -59,6 +60,8 @@ export class UserService {
           password,
           apiKey: apyKey,
           activationToken: uuid4(),
+          termsVersion: LEGAL_VERSION,
+          termsAcceptedAt: new Date(),
         },
       });
       // Sent *after* the insert, not inside a transaction: a slow SMTP used
