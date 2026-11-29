@@ -349,6 +349,20 @@ describe('NotificationsService', () => {
       expect(pushProvider.send).not.toHaveBeenCalled();
     });
 
+    it.each([[null], [{}], [{ fixedExpenseIds: [1] }]])(
+      'does not treat a log with metadata %j as sent today',
+      async (metadata) => {
+        logRepository.findSentSince.mockResolvedValue([{ metadata }]);
+
+        await service.notifyFixedExpensesDue(5, today, {
+          ...none,
+          dueToday: [luz],
+        });
+
+        expect(pushProvider.send).toHaveBeenCalledTimes(1);
+      },
+    );
+
     it("ignores yesterday's send, old format or new", async () => {
       logRepository.findSentSince.mockResolvedValue([
         { metadata: { occurrence: '2026-11-29', fixedExpenseIds: [1] } },

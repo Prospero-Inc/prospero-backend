@@ -256,6 +256,113 @@ describe('FixedExpensesService', () => {
       });
     });
 
+    it.each([
+      [
+        'non-leap Feb 27, bill due the 29th is tomorrow',
+        '2027-02-27',
+        '2027-02-28',
+        '29',
+        'dueTomorrow',
+      ],
+      [
+        'non-leap Feb 28, bill due the 31st is today',
+        '2027-02-28',
+        '2027-03-01',
+        '31',
+        'dueToday',
+      ],
+      [
+        'leap Feb 28, bill due the 29th is tomorrow',
+        '2028-02-28',
+        '2028-02-29',
+        '29',
+        'dueTomorrow',
+      ],
+      [
+        'leap Feb 29, bill due the 30th is today',
+        '2028-02-29',
+        '2028-03-01',
+        '30',
+        'dueToday',
+      ],
+      [
+        'non-leap Mar 1, bill due the 29th is still ahead',
+        '2027-03-01',
+        '2027-03-02',
+        '29',
+        null,
+      ],
+      [
+        'Dec 31, bill due the 1st is tomorrow (year boundary)',
+        '2026-12-31',
+        '2027-01-01',
+        '01',
+        'dueTomorrow',
+      ],
+      [
+        'Apr 29, bill due the 31st is tomorrow (clamped to 30)',
+        '2026-04-29',
+        '2026-04-30',
+        '31',
+        'dueTomorrow',
+      ],
+    ])('%s', async (_name, today, tomorrow, day, group) => {
+      const fe = withDay(1, 5, `2024-01-${day}`);
+      repository.findManyWithReminder.mockResolvedValue([fe]);
+
+      const reminders = await service.findRemindersDue(d(today), d(tomorrow));
+
+      if (group === null) expect(reminders.size).toBe(0);
+      else expect(reminders.get(5)?.[group as 'dueToday']).toEqual([fe]);
+    });
+
+    it('puts a bill in exactly one group when it is both overdue and due tomorrow', async () => {
+      // Dec 31: a bill due the 1st has Dec 1 overdue AND Jan 1 tomorrow.
+      const fe = withDay(1, 5, '2024-01-01');
+      repository.findManyWithReminder.mockResolvedValue([fe]);
+
+      const reminders = await service.findRemindersDue(
+        d('2026-12-31'),
+        d('2027-01-01'),
+      );
+
+      expect(reminders.get(5)).toEqual({
+        dueToday: [],
+        dueTomorrow: [fe],
+        overdue: [],
+      });
+    });
+
+    it('uses the El Salvador creation day: created 20:00 local the 9th (02:00Z the 10th) is not overdue for the 9th', async () => {
+      const fe = {
+        ...withDay(1, 5, '2024-01-09'),
+        createdAt: new Date('2026-11-10T02:00:00.000Z'),
+      };
+      repository.findManyWithReminder.mockResolvedValue([fe]);
+
+      const reminders = await service.findRemindersDue(
+        d('2026-11-10'),
+        d('2026-11-11'),
+      );
+
+      expect(reminders.get(5)?.overdue).toEqual([fe]);
+    });
+
+    it('does not call overdue an occurrence before the local creation day', async () => {
+      const fe = {
+        ...withDay(1, 5, '2024-01-08'),
+        createdAt: new Date('2026-11-10T02:00:00.000Z'), // local Nov 9
+      };
+      repository.findManyWithReminder.mockResolvedValue([fe]);
+
+      const reminders = await service.findRemindersDue(
+        d('2026-11-10'),
+        d('2026-11-11'),
+      );
+
+      expect(reminders.size).toBe(0);
+    });
+
     it('leaves out bills whose occurrence is still ahead', async () => {
       repository.findManyWithReminder.mockResolvedValue([
         withDay(1, 5, '2024-01-20'),
