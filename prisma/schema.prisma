@@ -47,6 +47,9 @@ model User {
   needsPercent           Float                   @default(0.5) @map("needs_percent")
   wantsPercent           Float                   @default(0.3) @map("wants_percent")
   savingsPercent         Float                   @default(0.2) @map("savings_percent")
+  /// LEGAL_VERSION of the privacy policy + terms the user accepted; null = never.
+  termsVersion           String?                 @map("terms_version")
+  termsAcceptedAt        DateTime?               @map("terms_accepted_at")
 
   @@map("users")
 }
@@ -59,7 +62,7 @@ enum PayFrequency {
 model Transaction {
   id                Int                     @id @default(autoincrement())
   userId            Int                     @map("user_id")
-  user              User                    @relation(fields: [userId], references: [id])
+  user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount            Float
   /// Integer-cents twin of `amount` (D3, double-write phase).
   amountCents       Int?                    @map("amount_cents")
@@ -107,7 +110,7 @@ enum PeriodOverride {
 model FixedExpense {
   id             Int            @id @default(autoincrement())
   userId         Int            @map("user_id")
-  user           User           @relation(fields: [userId], references: [id])
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount         Float
   /// Integer-cents twin of `amount` (D3, double-write phase).
   amountCents    Int?           @map("amount_cents")
@@ -127,7 +130,7 @@ model FixedExpense {
 model Salary {
   id                      Int                   @id @default(autoincrement())
   userId                  Int                   @map("user_id")
-  user                    User                  @relation(fields: [userId], references: [id])
+  user                    User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount                  Float
   /// Integer-cents twin of `amount` (D3, double-write phase).
   amountCents             Int?                  @map("amount_cents")

@@ -14,6 +14,7 @@ import { UpdateGmailPreferencesDto } from '../dto';
 import {
   GMAIL_AUTHORIZE_URL,
   GMAIL_READONLY_SCOPE,
+  GMAIL_REVOKE_TIMEOUT_MS,
   GMAIL_REVOKE_URL,
   GMAIL_TOKEN_URL,
   OAUTH_STATE_TTL,
@@ -385,7 +386,10 @@ export class GmailOAuthService {
 
     try {
       await firstValueFrom(
-        this.httpService.post(GMAIL_REVOKE_URL, body, FORM_URL_ENCODED_HEADERS),
+        this.httpService.post(GMAIL_REVOKE_URL, body, {
+          ...FORM_URL_ENCODED_HEADERS,
+          timeout: GMAIL_REVOKE_TIMEOUT_MS,
+        }),
       );
     } catch (err) {
       if (isAxiosError(err) && err.response?.status === 400) {

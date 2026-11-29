@@ -11,10 +11,13 @@ import { RefreshTokenRepository } from './repositories/refresh-token.repository'
 import { ACCESS_TOKEN_TTL } from './auth.constants';
 import { RefreshTokenCleanupScheduler } from './refresh-token-cleanup.scheduler';
 import { SchedulerLockModule } from '../scheduler-lock/scheduler-lock.module';
+import { GmailModule } from '../gmail/gmail.module';
 
 @Module({
   imports: [
     SchedulerLockModule,
+    // No cycle: GmailModule doesn't import AuthModule (it has its own JwtModule).
+    GmailModule,
     UserModule,
     NestI18nModule,
     MailModule,

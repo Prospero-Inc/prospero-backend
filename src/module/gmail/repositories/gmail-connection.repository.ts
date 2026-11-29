@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { GmailConnection, GmailConnectionStatus, Prisma } from '@prisma/client';
 import { PrismaService } from 'src/module/prisma.service';
 import { GmailConnectionWriteData } from '../types';
+import { LEGAL_VERSION } from 'src/module/auth/legal.constants';
 
 /**
  * CRUD-only access to `prisma.gmailConnection`, no business logic — same role
@@ -51,12 +52,14 @@ export class GmailConnectionRepository {
   }
 
   /** Candidates for `GmailSyncScheduler`'s hourly cron: only connections that
-   * are actually usable (`Connected`) and have auto-detection turned on. */
+   * are actually usable (`Connected`) and have auto-detection turned on.
+   * Paused until the user accepts the current legal version (ADR 0003). */
   findConnectedWithAutoDetect(): Promise<GmailConnection[]> {
     return this.prisma.gmailConnection.findMany({
       where: {
         status: GmailConnectionStatus.Connected,
         autoDetectEnabled: true,
+        user: { termsVersion: LEGAL_VERSION },
       },
     });
   }

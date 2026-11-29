@@ -11,6 +11,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { v4 as uuid4 } from 'uuid';
 import * as bcrypt from 'bcrypt';
 import { MailService } from '../mail/mail.service';
+import { LEGAL_VERSION } from '../auth/legal.constants';
 
 const SIGNUP_RESPONSE = { message: 'User created successfully' };
 
@@ -59,6 +60,8 @@ export class UserService {
           password,
           apiKey: apyKey,
           activationToken: uuid4(),
+          termsVersion: LEGAL_VERSION,
+          termsAcceptedAt: new Date(),
         },
       });
       // Sent *after* the insert, not inside a transaction: a slow SMTP used
@@ -185,13 +188,29 @@ export class UserService {
         needsPercent: true,
         wantsPercent: true,
         savingsPercent: true,
+        termsVersion: true,
       },
     });
 
     if (!user) {
       throw new UnauthorizedException('Could not find user');
     }
-    return user;
+    const { termsVersion, ...profile } = user;
+    // The backend decides, so the front never hardcodes the version.
+    return { ...profile, needsTermsAcceptance: termsVersion !== LEGAL_VERSION };
+  }
+
+  /** Records acceptance of the current version (never one sent by the client). */
+  async acceptTerms(id: number): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: { termsVersion: LEGAL_VERSION, termsAcceptedAt: new Date() },
+    });
+  }
+
+  /** Every other row of the user goes with it (FK cascades, ADR 0004). */
+  async deleteById(id: number): Promise<void> {
+    await this.prisma.user.delete({ where: { id } });
   }
 
   async updateProfile(id: number, data: UpdateUserDto) {

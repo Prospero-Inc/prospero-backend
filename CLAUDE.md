@@ -49,7 +49,9 @@ Prisma (`prisma/schema.prisma`, client generated to the default `node_modules/@p
 ### Domain model (`prisma/schema.prisma`)
 
 - `User` — auth fields (`password`, `apiKey`, `enable2FA`/`twoFASecret`/`qr2FA` for TOTP,
-  `activationToken`, `resetPasswordToken`), plus `isGoogleAccount` for OAuth users, plus budget
+  `activationToken`, `resetPasswordToken`), `isGoogleAccount` (legacy: nothing sets it — there is
+  no Google login, only email/password), `termsVersion`/`termsAcceptedAt` (legal consent, see
+  **legal and delete account** below), plus budget
   settings: `payFrequency` (`Biweekly` | `Monthly`) and `needsPercent`/`wantsPercent`/
   `savingsPercent` (must sum to 1, enforced in `UserService.updateProfile`).
 - `Salary` (an income entry — despite the name, also used for one-off extra income) has a real
@@ -134,6 +136,29 @@ through its PostgREST API. Every migration that creates a table must also run
   TOTP codes are single-use: `AuthService.acceptTotp` resolves the code's 30 s step
   (`verifyDelta`, ±1 step) and `UserService.consumeTotpStep` stores it in
   `User.twoFALastUsedStep` atomically; a step not newer than the stored one is rejected.
+- **legal and delete account** (`auth`, design `../docs/architecture/legal-y-eliminar-cuenta.md`,
+  ADRs 0003/0004). `LEGAL_VERSION` (`auth/legal.constants.ts`) is the one version of the privacy
+  policy + terms; it **must equal** the front's `LEGAL_VERSION` in
+  `prospero-front/src/components/legal/LegalDoc.tsx`. Signup requires `acceptTerms: true`
+  (`@Equals(true)` on the raw body value) and stores `termsVersion = LEGAL_VERSION` +
+  `termsAcceptedAt`. `GET /auth/profile` returns `needsTermsAcceptance` (`termsVersion !==
+  LEGAL_VERSION`; the version itself isn't exposed) and `POST /auth/accept-terms` (204) records
+  the current version — never one sent by the client. **Bumping `LEGAL_VERSION`** (whenever either
+  text changes in the front; bump both) makes every user re-accept, and until they do: the Gmail
+  cron skips them (`GmailConnectionRepository` filters `user.termsVersion = LEGAL_VERSION`) and
+  `POST /gmail-sync/sync-now` and `POST /gmail/oauth/complete` answer 403 `termsNotAccepted`
+  (`TermsAcceptedGuard`, after `JwtAuthGuard`). `POST /auth/delete-account` (POST, not DELETE —
+  the front's HTTP client drops DELETE bodies; `DeleteAccountDto`) re-authenticates with `token`
+  (TOTP) if 2FA is on — password alone isn't enough then — else `password`; neither on the
+  account → 400 `passwordRequiredToDelete`, wrong → 401. Throttled 5/min per IP (`@Throttle`)
+  and 5/15 min per user (`DeleteAccountUserThrottleGuard`, same storage as the login-email one).
+  `AuthService.deleteAccount` takes the user's `gmail-sync:user:<id>` lease **before**
+  re-authenticating (409 if a sync holds it, without burning the TOTP code), then
+  `GmailOAuthService.disconnect` (revoke at Google, 10 s timeout `GMAIL_REVOKE_TIMEOUT_MS`; if
+  Google doesn't confirm → 503 and nothing is deleted) and a single `prisma.user.delete`. Every
+  relation to `User` is `onDelete: Cascade` (migration `20261129000001_user_relations_cascade`);
+  `user/user-relations-cascade.spec.ts` reads Prisma's dmmf and fails CI if a new relation to
+  `User` doesn't cascade — add it to a new model, or delete account breaks.
 - **salary** (income) — `POST /salary` (create), `PATCH /salary/:id` (edit date/amount/type,
   ownership-checked), `GET /salary/distribute/preview` — all `JwtAuthGuard`-protected, scoped to `req.user.userId`.
   Distribution uses the **Strategy pattern** (`strategies/salary-distribution.strategy.ts`
@@ -283,16 +308,16 @@ through its PostgREST API. Every migration that creates a table must also run
   exception messages; Swagger operation summaries in the codebase are written in Spanish.
 - **errors** — `PrismaExceptionFilter` (`module/prisma-exception.filter.ts`, global, next to
   the i18n validation filter) maps Prisma errors nobody handled: P2025 → 404, P2002 → 409,
-  anything else → logged 500. Explicit `HttpException`s keep their own bodies.
+  P2003 on a `user_id` FK → 401 with a warn log (a write from a user deleted while their access
+  token is still alive, up to 15 min), anything else → logged 500. Explicit `HttpException`s keep their own bodies.
 
 ### Product spec vs. current implementation
 
 See `../docs/spec.md`. Auth, the salary/profile IDORs, transactions CRUD, dynamic periods
 (spec §3), configurable budget percentages (spec §4) and fixed expenses (multi-row per user,
-paid-into-a-transaction) are now implemented — see `periods`, `salary` and `fixed-expenses`
-above. Frontend is wired to all of it (`prospero-front/CLAUDE.md`). What's still genuinely
-missing:
-- No email-ingestion module (bank notification parsing, dedupe, pending-confirmation state).
+paid-into-a-transaction), Gmail bank-email ingestion (`gmail`, `gmail-sync`, `review-queue`),
+legal consent and account deletion are now implemented — see the modules above. Frontend is
+wired to all of it (`prospero-front/CLAUDE.md`). What's still genuinely missing:
 - Push notifications exist only for Gmail review-pending (see **notifications** above); budget
   threshold alerts (spec §8) and fixed-expense reminders are not built — `FixedExpense.reminder`
   is stored but nothing reads it yet. The frontend service worker/opt-in UI lives in

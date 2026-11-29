@@ -66,6 +66,7 @@ describe('Auth flows (e2e, Postgres)', () => {
       email,
       usernName: username,
       password: PASSWORD,
+      acceptTerms: true,
     });
 
   /** Signs up and activates through the emailed link, returns the email. */
@@ -146,6 +147,7 @@ describe('Auth flows (e2e, Postgres)', () => {
           email: uniqueEmail('weak'),
           usernName: `weak${ipCounter}`,
           password: 'password',
+          acceptTerms: true,
         })
         .expect(400);
     });

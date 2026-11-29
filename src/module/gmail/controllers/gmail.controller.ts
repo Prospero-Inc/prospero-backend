@@ -9,8 +9,9 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../auth/jwt-guard';
+import { TermsAcceptedGuard } from '../../auth/guards/terms-accepted.guard';
 import { GmailOAuthService } from '../services/gmail-oauth.service';
 import { CompleteGmailOAuthDto, UpdateGmailPreferencesDto } from '../dto';
 import {
@@ -37,7 +38,11 @@ export class GmailController {
   // only completes for the same user who started it (see completeOAuth).
   @Post('oauth/complete')
   @ApiBearerAuth('JWT-auth')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, TermsAcceptedGuard)
+  @ApiResponse({
+    status: 403,
+    description: 'Falta aceptar la versión vigente de los términos.',
+  })
   @HttpCode(200)
   async complete(
     @Request() req,

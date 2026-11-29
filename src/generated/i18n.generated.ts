@@ -42,6 +42,9 @@ export interface I18nTranslations {
     twoFactorAlreadyEnabled: string;
     balanceCheckpointRequired: string;
     balanceCheckpointNotFound: string;
+    passwordRequiredToDelete: string;
+    syncInProgress: string;
+    termsNotAccepted: string;
   };
   validation: {
     isNotEmpty: string;

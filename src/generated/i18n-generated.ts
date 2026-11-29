@@ -40,6 +40,9 @@ export type I18nTranslations = {
         "twoFactorAlreadyEnabled": string;
         "balanceCheckpointRequired": string;
         "balanceCheckpointNotFound": string;
+        "passwordRequiredToDelete": string;
+        "syncInProgress": string;
+        "termsNotAccepted": string;
     };
     "shortcut": {
         "saved": string;
@@ -64,6 +67,7 @@ export type I18nTranslations = {
         "MAX": string;
         "INVALID_PERIOD": string;
         "INVALID_LOCAL_DATE": string;
+        "TERMS_REQUIRED": string;
     };
 };
 /* prettier-ignore */
