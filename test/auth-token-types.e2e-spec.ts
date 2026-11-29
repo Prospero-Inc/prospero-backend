@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { HttpService } from '@nestjs/axios';
+import { SchedulerLockService } from '../src/module/scheduler-lock/scheduler-lock.service';
 import * as request from 'supertest';
 import * as bcrypt from 'bcrypt';
 import * as speakeasy from 'speakeasy';
@@ -98,6 +99,7 @@ describe('Auth token types (e2e)', () => {
         { provide: RefreshTokenRepository, useValue: { create: jest.fn() } },
         { provide: GmailConnectionRepository, useValue: {} },
         { provide: HttpService, useValue: {} },
+        { provide: SchedulerLockService, useValue: {} },
       ],
     }).compile();
 
