@@ -47,6 +47,9 @@ model User {
   needsPercent           Float                   @default(0.5) @map("needs_percent")
   wantsPercent           Float                   @default(0.3) @map("wants_percent")
   savingsPercent         Float                   @default(0.2) @map("savings_percent")
+  /// LEGAL_VERSION of the privacy policy + terms the user accepted; null = never.
+  termsVersion           String?                 @map("terms_version")
+  termsAcceptedAt        DateTime?               @map("terms_accepted_at")
 
   @@map("users")
 }
