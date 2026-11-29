@@ -6,9 +6,15 @@ import {
   Request,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../../auth/jwt-guard';
+import { TermsAcceptedGuard } from '../../auth/guards/terms-accepted.guard';
 import { GmailOAuthService } from '../../gmail/services/gmail-oauth.service';
 import { GmailConnectionRevokedError } from '../../gmail/types';
 import { GmailSyncOrchestrator } from '../services/gmail-sync-orchestrator.service';
@@ -31,6 +37,11 @@ export class GmailSyncController {
    */
   @Post('sync-now')
   @HttpCode(200)
+  @UseGuards(TermsAcceptedGuard)
+  @ApiResponse({
+    status: 403,
+    description: 'Falta aceptar la versión vigente de los términos.',
+  })
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @ApiOperation({
     summary:

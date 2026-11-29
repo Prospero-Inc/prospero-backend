@@ -1,6 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
+  BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -14,6 +16,8 @@ import { MailService } from '../mail/mail.service';
 import { JwtService } from '@nestjs/jwt';
 import { RefreshTokenRepository } from './repositories/refresh-token.repository';
 import { ACCESS_TOKEN_TTL_SECONDS } from './auth.constants';
+import { SchedulerLockService } from '../scheduler-lock/scheduler-lock.service';
+import { GmailOAuthService } from '../gmail/services/gmail-oauth.service';
 
 jest.mock('bcrypt');
 jest.mock('speakeasy');
@@ -31,7 +35,10 @@ describe('AuthService', () => {
     updateResetPasswordToken: jest.Mock;
     resetPasswordWithToken: jest.Mock;
     updateActivationToken: jest.Mock;
+    deleteById: jest.Mock;
   };
+  let schedulerLock: { tryAcquire: jest.Mock; release: jest.Mock };
+  let gmailOAuthService: { disconnect: jest.Mock };
   let mailService: {
     sendResetPassword: jest.Mock;
     sendVerificationUsers: jest.Mock;
@@ -72,7 +79,10 @@ describe('AuthService', () => {
       updateResetPasswordToken: jest.fn(),
       resetPasswordWithToken: jest.fn(),
       updateActivationToken: jest.fn(),
+      deleteById: jest.fn(),
     };
+    schedulerLock = { tryAcquire: jest.fn(), release: jest.fn() };
+    gmailOAuthService = { disconnect: jest.fn() };
     mailService = {
       sendResetPassword: jest.fn(),
       sendVerificationUsers: jest.fn(),
@@ -96,6 +106,8 @@ describe('AuthService', () => {
           provide: RefreshTokenRepository,
           useValue: refreshTokenRepository,
         },
+        { provide: SchedulerLockService, useValue: schedulerLock },
+        { provide: GmailOAuthService, useValue: gmailOAuthService },
       ],
     }).compile();
 
@@ -677,6 +689,171 @@ describe('AuthService', () => {
       expect(refreshTokenRepository.revokeAllForUser).toHaveBeenCalledWith(
         activeUser.id,
       );
+    });
+  });
+
+  describe('deleteAccount', () => {
+    const twoFaUser = { ...activeUser, enable2FA: true, twoFASecret: 'S3CR3T' };
+    const lock = `gmail-sync:user:${activeUser.id}`;
+
+    beforeEach(() => {
+      schedulerLock.tryAcquire.mockResolvedValue('owner-1');
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (speakeasy.totp.verifyDelta as jest.Mock).mockReturnValue({ delta: 0 });
+    });
+
+    const expectNothingDeleted = () => {
+      expect(gmailOAuthService.disconnect).not.toHaveBeenCalled();
+      expect(userService.deleteById).not.toHaveBeenCalled();
+    };
+
+    describe('with 2FA on', () => {
+      beforeEach(() => userService.findById.mockResolvedValue(twoFaUser));
+
+      it('deletes with a valid code, burning its step', async () => {
+        await service.deleteAccount(activeUser.id, { token: '123456' });
+
+        expect(userService.consumeTotpStep).toHaveBeenCalled();
+        expect(userService.deleteById).toHaveBeenCalledWith(activeUser.id);
+      });
+
+      it.each([
+        ['an invalid code', () => null, { token: '000000' }],
+        ['only the password', () => ({ delta: 0 }), { password: 'right' }],
+      ])('answers 401 with %s', async (_label, delta, dto) => {
+        (speakeasy.totp.verifyDelta as jest.Mock).mockReturnValue(delta());
+
+        await expect(
+          service.deleteAccount(activeUser.id, dto),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+        expectNothingDeleted();
+      });
+
+      it('answers 401 with a code whose step was already used', async () => {
+        userService.consumeTotpStep.mockResolvedValue(false);
+
+        await expect(
+          service.deleteAccount(activeUser.id, { token: '123456' }),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+        expectNothingDeleted();
+      });
+    });
+
+    describe('without 2FA', () => {
+      beforeEach(() => userService.findById.mockResolvedValue(activeUser));
+
+      it('deletes with the right password', async () => {
+        await service.deleteAccount(activeUser.id, { password: 'right' });
+
+        expect(bcrypt.compare).toHaveBeenCalledWith(
+          'right',
+          activeUser.password,
+        );
+        expect(userService.deleteById).toHaveBeenCalledWith(activeUser.id);
+      });
+
+      it('answers 401 with a wrong password', async () => {
+        (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+        await expect(
+          service.deleteAccount(activeUser.id, { password: 'wrong' }),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+        expectNothingDeleted();
+      });
+
+      it('answers 401 without a password', async () => {
+        await expect(
+          service.deleteAccount(activeUser.id, {}),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+        expect(bcrypt.compare).not.toHaveBeenCalled();
+        expectNothingDeleted();
+      });
+    });
+
+    it('answers 400 when the account has neither password nor 2FA', async () => {
+      userService.findById.mockResolvedValue({ ...activeUser, password: null });
+
+      await expect(
+        service.deleteAccount(activeUser.id, { password: 'anything' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(schedulerLock.release).toHaveBeenCalledWith(lock, 'owner-1');
+      expectNothingDeleted();
+    });
+
+    it('releases the lease when re-authentication fails', async () => {
+      userService.findById.mockResolvedValue(activeUser);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(
+        service.deleteAccount(activeUser.id, { password: 'wrong' }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(schedulerLock.release).toHaveBeenCalledWith(lock, 'owner-1');
+    });
+
+    describe('once verified', () => {
+      beforeEach(() => userService.findById.mockResolvedValue(activeUser));
+      const remove = () =>
+        service.deleteAccount(activeUser.id, { password: 'right' });
+
+      it('answers 409 when a Gmail sync holds the lease', async () => {
+        schedulerLock.tryAcquire.mockResolvedValue(null);
+
+        await expect(remove()).rejects.toBeInstanceOf(ConflictException);
+        expect(schedulerLock.tryAcquire).toHaveBeenCalledWith(
+          lock,
+          expect.any(Number),
+        );
+        expect(schedulerLock.release).not.toHaveBeenCalled();
+        expectNothingDeleted();
+      });
+
+      it('does not check (nor burn) the TOTP code when the lease is taken', async () => {
+        userService.findById.mockResolvedValue(twoFaUser);
+        schedulerLock.tryAcquire.mockResolvedValue(null);
+
+        await expect(
+          service.deleteAccount(activeUser.id, { token: '123456' }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(userService.consumeTotpStep).not.toHaveBeenCalled();
+        expect(bcrypt.compare).not.toHaveBeenCalled();
+      });
+
+      it('revokes Gmail before deleting, under the lease, then releases it', async () => {
+        const order: string[] = [];
+        gmailOAuthService.disconnect.mockImplementation(async () => {
+          order.push('disconnect');
+        });
+        userService.deleteById.mockImplementation(async () => {
+          order.push('delete');
+        });
+        schedulerLock.release.mockImplementation(async () => {
+          order.push('release');
+        });
+
+        await remove();
+
+        expect(order).toEqual(['disconnect', 'delete', 'release']);
+        expect(schedulerLock.release).toHaveBeenCalledWith(lock, 'owner-1');
+      });
+
+      it('deletes nothing and releases the lease when Google does not confirm (503)', async () => {
+        gmailOAuthService.disconnect.mockRejectedValue(
+          new ServiceUnavailableException(),
+        );
+
+        await expect(remove()).rejects.toBeInstanceOf(
+          ServiceUnavailableException,
+        );
+        expect(userService.deleteById).not.toHaveBeenCalled();
+        expect(schedulerLock.release).toHaveBeenCalledWith(lock, 'owner-1');
+      });
+
+      it('releases the lease when the delete fails', async () => {
+        userService.deleteById.mockRejectedValue(new Error('db down'));
+
+        await expect(remove()).rejects.toThrow('db down');
+        expect(schedulerLock.release).toHaveBeenCalledWith(lock, 'owner-1');
+      });
     });
   });
 });

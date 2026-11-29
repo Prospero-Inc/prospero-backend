@@ -8,6 +8,9 @@ export const GMAIL_AUTHORIZE_URL =
 export const GMAIL_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const GMAIL_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 
+/** A hung revoke would otherwise hold delete-account (and its lease) open. */
+export const GMAIL_REVOKE_TIMEOUT_MS = 10_000;
+
 /** Read-only Gmail scope requested on the consent screen. */
 export const GMAIL_READONLY_SCOPE =
   'https://www.googleapis.com/auth/gmail.readonly';

@@ -1,4 +1,5 @@
 import {
+  Equals,
   IsEmail,
   IsNotEmpty,
   IsNumber,
@@ -7,6 +8,7 @@ import {
   Matches,
 } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { i18nValidationMessage } from 'nestjs-i18n';
 import {
   PASSWORD_POLICY_MESSAGE,
@@ -53,6 +55,17 @@ export class CreateUserDTO {
   @IsNotEmpty({ message: i18nValidationMessage('validation.NOT_EMPTY') })
   @Matches(PASSWORD_REGEX, { message: PASSWORD_POLICY_MESSAGE })
   password: string;
+
+  @ApiProperty({
+    description:
+      'Aceptación de los Términos y la Política de privacidad (debe ser true)',
+    example: true,
+  })
+  // Raw body value: the global pipe's enableImplicitConversion would turn
+  // any string ("false") into true.
+  @Transform(({ obj }) => (obj as Record<string, unknown>).acceptTerms)
+  @Equals(true, { message: i18nValidationMessage('validation.TERMS_REQUIRED') })
+  acceptTerms: boolean;
 
   @IsOptional()
   @IsNumber()
