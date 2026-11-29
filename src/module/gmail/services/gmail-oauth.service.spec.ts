@@ -248,6 +248,9 @@ describe('GmailOAuthService', () => {
       await service.disconnect(7);
 
       expect(httpService.post).toHaveBeenCalledTimes(1);
+      expect(httpService.post.mock.calls[0][2]).toMatchObject({
+        timeout: 10_000,
+      });
       expect(repository.delete).toHaveBeenCalledWith(7);
     });
 
