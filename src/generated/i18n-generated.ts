@@ -42,6 +42,7 @@ export type I18nTranslations = {
         "balanceCheckpointNotFound": string;
         "passwordRequiredToDelete": string;
         "syncInProgress": string;
+        "termsNotAccepted": string;
     };
     "shortcut": {
         "saved": string;

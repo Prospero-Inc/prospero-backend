@@ -234,4 +234,37 @@ describe('Legal consent (e2e, Postgres)', () => {
       expect(await candidates()).toContain(userId);
     });
   });
+
+  describe('Gmail routes that start processing data', () => {
+    const body = { code: 'google-code', state: 'not-a-real-state' };
+
+    it.each([
+      ['never accepted', null],
+      ['on an old version', '2020-01-01'],
+    ])('answer 403 for a user who %s', async (_label, termsVersion) => {
+      const { token } = await createUser('legal-gmail-403', termsVersion);
+      const auth = `Bearer ${token}`;
+
+      const sync = await post('/api/gmail-sync/sync-now')
+        .set('Authorization', auth)
+        .expect(403);
+      const complete = await post('/api/gmail/oauth/complete')
+        .set('Authorization', auth)
+        .send(body)
+        .expect(403);
+
+      expect(sync.body.message).toEqual(expect.any(String));
+      expect(complete.body.message).toBe(sync.body.message);
+    });
+
+    it('let a user on the current version through', async () => {
+      const { token } = await createUser('legal-gmail-ok', LEGAL_VERSION);
+
+      // Past the guard: the bad state is rejected by completeOAuth itself.
+      await post('/api/gmail/oauth/complete')
+        .set('Authorization', `Bearer ${token}`)
+        .send(body)
+        .expect(200, { outcome: 'invalid_state' });
+    });
+  });
 });

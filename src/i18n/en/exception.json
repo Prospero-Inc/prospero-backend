@@ -34,5 +34,6 @@
     "balanceCheckpointRequired": "Enter at least one balance: necesidad (BAC) or deseo (Agrícola).",
     "balanceCheckpointNotFound": "The balance checkpoint does not exist.",
     "passwordRequiredToDelete": "First set a password with \"Change password\" to delete your account.",
-    "syncInProgress": "We are syncing your Gmail. Try again in a minute."
+    "syncInProgress": "We are syncing your Gmail. Try again in a minute.",
+    "termsNotAccepted": "Accept the Terms and the Privacy Policy to continue."
 }

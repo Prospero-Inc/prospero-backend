@@ -44,6 +44,7 @@ export interface I18nTranslations {
     balanceCheckpointNotFound: string;
     passwordRequiredToDelete: string;
     syncInProgress: string;
+    termsNotAccepted: string;
   };
   validation: {
     isNotEmpty: string;
