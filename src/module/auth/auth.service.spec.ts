@@ -776,8 +776,18 @@ describe('AuthService', () => {
       await expect(
         service.deleteAccount(activeUser.id, { password: 'anything' }),
       ).rejects.toBeInstanceOf(BadRequestException);
-      expect(schedulerLock.tryAcquire).not.toHaveBeenCalled();
+      expect(schedulerLock.release).toHaveBeenCalledWith(lock, 'owner-1');
       expectNothingDeleted();
+    });
+
+    it('releases the lease when re-authentication fails', async () => {
+      userService.findById.mockResolvedValue(activeUser);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(
+        service.deleteAccount(activeUser.id, { password: 'wrong' }),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(schedulerLock.release).toHaveBeenCalledWith(lock, 'owner-1');
     });
 
     describe('once verified', () => {
@@ -795,6 +805,17 @@ describe('AuthService', () => {
         );
         expect(schedulerLock.release).not.toHaveBeenCalled();
         expectNothingDeleted();
+      });
+
+      it('does not check (nor burn) the TOTP code when the lease is taken', async () => {
+        userService.findById.mockResolvedValue(twoFaUser);
+        schedulerLock.tryAcquire.mockResolvedValue(null);
+
+        await expect(
+          service.deleteAccount(activeUser.id, { token: '123456' }),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(userService.consumeTotpStep).not.toHaveBeenCalled();
+        expect(bcrypt.compare).not.toHaveBeenCalled();
       });
 
       it('revokes Gmail before deleting, under the lease, then releases it', async () => {

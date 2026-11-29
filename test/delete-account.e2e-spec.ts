@@ -347,6 +347,27 @@ describe('Delete account (e2e, Postgres)', () => {
     expect(await prisma.user.count({ where: { id: userId } })).toBe(1);
   });
 
+  it('a 409 does not burn the TOTP code: the same code works once the lease is free', async () => {
+    const secret = speakeasy.generateSecret().base32;
+    const { userId, accessToken } = await createUser('del-2fa-lock', {
+      twoFASecret: secret,
+    });
+    const lock = app.get(SchedulerLockService);
+    const name = `gmail-sync:user:${userId}`;
+    const owner = await lock.tryAcquire(name, 60_000);
+    if (!owner) throw new Error('lease should be free');
+    const code = speakeasy.totp({ secret, encoding: 'base32' });
+
+    try {
+      await deleteAccount(accessToken, { token: code }).expect(409);
+    } finally {
+      await lock.release(name, owner);
+    }
+    await deleteAccount(accessToken, { token: code }).expect(204);
+
+    expect(await prisma.user.count({ where: { id: userId } })).toBe(0);
+  });
+
   it('answers 503 and deletes nothing when Google does not confirm the revoke', async () => {
     const { userId, accessToken } = await createUser('del-503');
     await prisma.gmailConnection.create({

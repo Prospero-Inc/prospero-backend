@@ -214,9 +214,7 @@ export class AuthService {
    * nothing is deleted.
    */
   async deleteAccount(userId: number, dto: DeleteAccountDto): Promise<void> {
-    const user = await this.userService.findById(userId);
-    await this.verifyForDeletion(user, dto);
-
+    // Lease first: a 409 must not burn the user's TOTP code.
     const lock = `gmail-sync:user:${userId}`;
     const owner = await this.schedulerLock.tryAcquire(
       lock,
@@ -226,6 +224,8 @@ export class AuthService {
       throw new ConflictException(translate('exception.syncInProgress'));
     }
     try {
+      const user = await this.userService.findById(userId);
+      await this.verifyForDeletion(user, dto);
       await this.gmailOAuthService.disconnect(userId);
       await this.userService.deleteById(userId);
     } finally {
