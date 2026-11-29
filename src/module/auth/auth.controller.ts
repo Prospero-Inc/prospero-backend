@@ -19,6 +19,7 @@ import { UpdateUserDto } from '../user/dto/update-user.dto';
 import { LoginDTO } from '../user/dto/login.dto';
 import { JwtAuthGuard } from './jwt-guard';
 import { LoginEmailThrottleGuard } from './guards/login-email-throttle.guard';
+import { DeleteAccountUserThrottleGuard } from './guards/delete-account-user-throttle.guard';
 import { Enable2FAType } from './types';
 import { ValidateTokenDTO } from './dto/validate-token.dto';
 import {
@@ -216,7 +217,8 @@ export class AuthController {
   @HttpCode(204)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiBearerAuth('JWT-auth')
-  @UseGuards(JwtAuthGuard)
+  // Order matters: the per-user limit needs req.user.
+  @UseGuards(JwtAuthGuard, DeleteAccountUserThrottleGuard)
   @ApiOperation({
     summary:
       'Eliminar la cuenta y todos sus datos (código 2FA si está activa; si no, contraseña)',
@@ -231,6 +233,10 @@ export class AuthController {
     description: 'Sin sesión, o código/contraseña incorrectos o ausentes.',
   })
   @ApiResponse({ status: 409, description: 'Sync de Gmail en curso.' })
+  @ApiResponse({
+    status: 429,
+    description: 'Demasiados intentos (5/min por IP, 5/15 min por usuario).',
+  })
   @ApiResponse({
     status: 503,
     description: 'Google no confirmó la revocación de Gmail; no se borró nada.',

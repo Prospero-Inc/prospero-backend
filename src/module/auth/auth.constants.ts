@@ -17,6 +17,12 @@ export const LOGIN_EMAIL_LIMIT = 5;
 /** Window, and block length once exceeded, of the per-email login limit. */
 export const LOGIN_EMAIL_WINDOW_MS = 15 * 60 * 1000;
 
+/** Delete-account attempts allowed per user (on top of the per-IP limit) in each window. */
+export const DELETE_ACCOUNT_USER_LIMIT = 5;
+
+/** Window, and block length once exceeded, of the per-user delete-account limit. */
+export const DELETE_ACCOUNT_USER_WINDOW_MS = 15 * 60 * 1000;
+
 /** Lifetime of a password-reset link. */
 export const RESET_PASSWORD_TTL_MS = 60 * 60 * 1000;
 

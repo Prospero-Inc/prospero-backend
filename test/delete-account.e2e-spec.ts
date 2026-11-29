@@ -387,4 +387,17 @@ describe('Delete account (e2e, Postgres)', () => {
     }
     await post('/api/auth/delete-account').send({}).expect(429);
   });
+
+  it('is limited to 5 attempts per user, whatever the IP', async () => {
+    const { userId, accessToken } = await createUser('del-user-limit');
+
+    for (let i = 0; i < 5; i += 1) {
+      clientIp = `198.51.103.${i + 1}`;
+      await deleteAccount(accessToken, { password: 'Wr0ng-pass!' }).expect(401);
+    }
+    clientIp = '198.51.103.99';
+    await deleteAccount(accessToken, { password: PASSWORD }).expect(429);
+
+    expect(await prisma.user.count({ where: { id: userId } })).toBe(1);
+  });
 });
