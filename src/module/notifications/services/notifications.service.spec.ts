@@ -270,6 +270,29 @@ describe('NotificationsService', () => {
       expect(mailProvider.send).not.toHaveBeenCalled();
     });
 
+    it('never emails a reminder that only has overdue bills', async () => {
+      pushProvider.canDeliver.mockResolvedValue(false);
+
+      await service.notifyFixedExpensesDue(5, today, {
+        ...none,
+        overdue: [renta],
+      });
+
+      expect(mailProvider.send).not.toHaveBeenCalled();
+    });
+
+    it('emails as fallback when a bill is due today', async () => {
+      pushProvider.canDeliver.mockResolvedValue(false);
+
+      await service.notifyFixedExpensesDue(5, today, {
+        ...none,
+        dueToday: [luz],
+        overdue: [renta],
+      });
+
+      expect(mailProvider.send).toHaveBeenCalledTimes(1);
+    });
+
     it('sends one notification grouping several bills by state', async () => {
       await service.notifyFixedExpensesDue(5, today, {
         dueToday: [luz, agua],

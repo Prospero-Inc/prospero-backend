@@ -223,6 +223,8 @@ export class NotificationsService {
       ...fixedExpenseReminderText(reminders),
       ctaLabel: 'Ver gastos fijos',
       ctaPath: FIXED_EXPENSES_CTA_PATH,
+      // Overdue alone repeats every morning: a daily email would be spam.
+      pushOnly: dueToday.length === 0 && dueTomorrow.length === 0,
       metadata: {
         day,
         dueToday: ids(dueToday),
@@ -255,7 +257,9 @@ export class NotificationsService {
     try {
       const preference =
         await this.notificationPreferenceRepository.findOrDefault(userId);
-      const channels = this.enabledChannels(payload.type, preference);
+      const channels = this.enabledChannels(payload.type, preference).filter(
+        (channel) => !payload.pushOnly || channel === NotificationChannel.Push,
+      );
       if (channels.length === 0) {
         return;
       }

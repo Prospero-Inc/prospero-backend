@@ -221,7 +221,7 @@ through its PostgREST API. Every migration that creates a table must also run
   previous month's last day), due today, and overdue (this month's occurrence already passed;
   repeated every morning until paid or the month rolls over; never for an occurrence before the
   expense's local `createdAt` day). Tomorrow wins over overdue for the
-  same bill. Text has names only, never amounts (lock screen), Spanish only. A user's failure
+  same bill. A reminder with only overdue bills is push-only (`pushOnly`, no daily email). Text has names only, never amounts (lock screen), Spanish only. A user's failure
   doesn't stop the rest, and `NotificationLog` (`metadata.day`, or `occurrence` on pre-2026-11-29
   rows) caps it at one reminder per user per day. It only reminds: nothing creates a
   `Transaction` on its own. `CreateFixedExpenseDto.reminder` is required (the front sends it).
