@@ -15,6 +15,7 @@ describe('FixedExpensesService', () => {
     findOneOwned: jest.Mock;
     update: jest.Mock;
     delete: jest.Mock;
+    findManyWithReminder: jest.Mock;
   };
   let transactionsService: {
     findAllForUser: jest.Mock;
@@ -29,6 +30,7 @@ describe('FixedExpensesService', () => {
       findOneOwned: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
+      findManyWithReminder: jest.fn(),
     };
     transactionsService = {
       findAllForUser: jest.fn().mockResolvedValue([]),
@@ -213,6 +215,57 @@ describe('FixedExpensesService', () => {
 
         expect(result.paidThisCycle).toBe(true);
       });
+    });
+  });
+
+  describe('findRemindersDue', () => {
+    const withDay = (id: number, userId: number, dueDate: string) => ({
+      id,
+      userId,
+      dueDate: d(dueDate),
+    });
+
+    it('groups by user into due today, due tomorrow and overdue', async () => {
+      const today = withDay(1, 5, '2024-01-30');
+      const tomorrow = withDay(2, 5, '2024-01-01');
+      const overdue = withDay(3, 5, '2024-01-12');
+      const later = withDay(4, 6, '2024-01-31');
+      repository.findManyWithReminder.mockResolvedValue([
+        today,
+        tomorrow,
+        overdue,
+        later,
+      ]);
+
+      // Nov 30: the 31st clamps to today; the 1st is December's, tomorrow.
+      const reminders = await service.findRemindersDue(
+        d('2026-11-30'),
+        d('2026-12-01'),
+      );
+
+      expect(reminders.get(5)).toEqual({
+        dueToday: [today],
+        dueTomorrow: [tomorrow],
+        overdue: [overdue],
+      });
+      expect(reminders.get(6)).toEqual({
+        dueToday: [later],
+        dueTomorrow: [],
+        overdue: [],
+      });
+    });
+
+    it('leaves out bills whose occurrence is still ahead', async () => {
+      repository.findManyWithReminder.mockResolvedValue([
+        withDay(1, 5, '2024-01-20'),
+      ]);
+
+      const reminders = await service.findRemindersDue(
+        d('2026-11-10'),
+        d('2026-11-11'),
+      );
+
+      expect(reminders.size).toBe(0);
     });
   });
 

@@ -31,7 +31,49 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface DueFixedExpense {
   id: number;
   name: string;
-  amount: number;
+}
+
+export interface FixedExpenseReminderGroups {
+  dueToday: DueFixedExpense[];
+  dueTomorrow: DueFixedExpense[];
+  overdue: DueFixedExpense[];
+}
+
+function fixedExpenseReminderText({
+  dueToday,
+  dueTomorrow,
+  overdue,
+}: FixedExpenseReminderGroups): { subject: string; body: string } {
+  const all = [...dueToday, ...dueTomorrow, ...overdue];
+  if (all.length === 1) {
+    const state =
+      dueToday.length > 0
+        ? 'vence hoy'
+        : dueTomorrow.length > 0
+          ? 'vence mañana'
+          : 'está vencido';
+    return {
+      subject: `${all[0].name} ${state}`,
+      body: 'Márcalo como pagado en Gastos fijos cuando lo pagues.',
+    };
+  }
+
+  const groups = (
+    [
+      ['Hoy', dueToday],
+      ['Mañana', dueTomorrow],
+      ['Vencidos', overdue],
+    ] as const
+  )
+    .filter(([, list]) => list.length > 0)
+    .map(
+      ([label, list]) =>
+        `${label}: ${list.map(({ name }) => name).join(', ')}.`,
+    );
+  return {
+    subject: `${all.length} gastos fijos por pagar`,
+    body: `${groups.join(' ')} Márcalos como pagados en Gastos fijos cuando los pagues.`,
+  };
 }
 
 /**
@@ -142,55 +184,51 @@ export class NotificationsService {
   }
 
   /**
-   * Fixed expenses due today and still unpaid, in one notification per user:
-   * push notifications of a type share a tag, so one per bill would replace
-   * each other. Skips what `NotificationLog` shows was already sent for this
-   * occurrence, so running twice on the same day doesn't notify twice.
+   * The morning's unpaid fixed expenses in one notification per user: push
+   * notifications of a type share a tag, so one per bill would replace each
+   * other. At most one per user per day, per `NotificationLog`, so running
+   * twice on the same day doesn't notify twice. Names only, never amounts:
+   * it shows on the lock screen.
    */
   async notifyFixedExpensesDue(
     userId: number,
-    occurrenceDate: Date,
-    fixedExpenses: DueFixedExpense[],
+    today: Date,
+    reminders: FixedExpenseReminderGroups,
   ): Promise<void> {
-    const occurrence = occurrenceDate.toISOString().slice(0, 10);
-    const sent = await this.notificationLogRepository.findSentSince(
-      userId,
-      NotificationType.FixedExpenseReminder,
-      new Date(occurrenceDate.getTime() - DAY_MS),
-    );
-    const alreadyReminded = new Set(
-      sent.flatMap(({ metadata }) => {
-        const reminder = metadata as {
-          occurrence?: string;
-          fixedExpenseIds?: number[];
-        } | null;
-        return reminder?.occurrence === occurrence
-          ? reminder.fixedExpenseIds ?? []
-          : [];
-      }),
-    );
-    const pending = fixedExpenses.filter(({ id }) => !alreadyReminded.has(id));
-    if (pending.length === 0) {
+    const { dueToday, dueTomorrow, overdue } = reminders;
+    const all = [...dueToday, ...dueTomorrow, ...overdue];
+    if (all.length === 0) {
       return;
     }
 
-    const detail = ({ name, amount }: DueFixedExpense) =>
-      `${name} $${amount.toFixed(2)}`;
+    const day = today.toISOString().slice(0, 10);
+    const sent = await this.notificationLogRepository.findSentSince(
+      userId,
+      NotificationType.FixedExpenseReminder,
+      new Date(today.getTime() - DAY_MS),
+    );
+    // Old rows carry `occurrence` (always the send day back then) instead of `day`.
+    const sentToday = sent.some(({ metadata }) => {
+      const log = metadata as { day?: string; occurrence?: string } | null;
+      return (log?.day ?? log?.occurrence) === day;
+    });
+    if (sentToday) {
+      return;
+    }
+
+    const ids = (list: DueFixedExpense[]) => list.map(({ id }) => id);
 
     await this.dispatch(userId, {
       type: NotificationType.FixedExpenseReminder,
-      subject:
-        pending.length === 1
-          ? `${pending[0].name} vence hoy`
-          : `${pending.length} gastos fijos vencen hoy`,
-      body: `${pending.map(detail).join(', ')}. ${
-        pending.length === 1
-          ? 'Márcalo como pagado en Gastos fijos cuando lo pagues.'
-          : 'Márcalos como pagados en Gastos fijos cuando los pagues.'
-      }`,
+      ...fixedExpenseReminderText(reminders),
       ctaLabel: 'Ver gastos fijos',
       ctaPath: FIXED_EXPENSES_CTA_PATH,
-      metadata: { occurrence, fixedExpenseIds: pending.map(({ id }) => id) },
+      metadata: {
+        day,
+        dueToday: ids(dueToday),
+        dueTomorrow: ids(dueTomorrow),
+        overdue: ids(overdue),
+      },
     });
   }
 

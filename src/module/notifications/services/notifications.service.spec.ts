@@ -242,66 +242,144 @@ describe('NotificationsService', () => {
   });
 
   describe('notifyFixedExpensesDue', () => {
-    const occurrence = new Date('2026-11-30T00:00:00.000Z');
-    const contabo = { id: 1, name: 'Contabo', amount: 15 };
-    const energia = { id: 2, name: 'Energía', amount: 40.5 };
+    const today = new Date('2026-11-30T00:00:00.000Z');
+    const luz = { id: 1, name: 'Luz', amount: 40.5 };
+    const agua = { id: 2, name: 'Agua', amount: 12 };
+    const internet = { id: 3, name: 'Internet', amount: 35 };
+    const renta = { id: 4, name: 'Renta', amount: 300 };
+    const none = { dueToday: [], dueTomorrow: [], overdue: [] };
 
-    it('names the bill and links to the fixed expenses screen', async () => {
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo]);
+    const sentPayload = () => pushProvider.send.mock.calls[0][1];
+
+    it.each([
+      [{ ...none, dueToday: [luz] }, 'Luz vence hoy'],
+      [{ ...none, dueTomorrow: [luz] }, 'Luz vence mañana'],
+      [{ ...none, overdue: [luz] }, 'Luz está vencido'],
+    ])('names a single bill by its state', async (reminders, subject) => {
+      await service.notifyFixedExpensesDue(5, today, reminders);
 
       expect(pushProvider.send).toHaveBeenCalledWith(
         user,
         expect.objectContaining({
           type: NotificationType.FixedExpenseReminder,
-          subject: 'Contabo vence hoy',
-          body: expect.stringContaining('Contabo $15.00'),
+          subject,
+          body: 'Márcalo como pagado en Gastos fijos cuando lo pagues.',
           ctaPath: '/fixed-expenses',
         }),
       );
       expect(mailProvider.send).not.toHaveBeenCalled();
     });
 
-    it('sends one notification for several bills due the same day', async () => {
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo, energia]);
+    it('sends one notification grouping several bills by state', async () => {
+      await service.notifyFixedExpensesDue(5, today, {
+        dueToday: [luz, agua],
+        dueTomorrow: [internet],
+        overdue: [renta],
+      });
 
       expect(pushProvider.send).toHaveBeenCalledTimes(1);
-      expect(pushProvider.send).toHaveBeenCalledWith(
-        user,
+      expect(sentPayload()).toEqual(
         expect.objectContaining({
-          subject: '2 gastos fijos vencen hoy',
-          body: expect.stringContaining('Contabo $15.00, Energía $40.50'),
+          subject: '4 gastos fijos por pagar',
+          body: 'Hoy: Luz, Agua. Mañana: Internet. Vencidos: Renta. Márcalos como pagados en Gastos fijos cuando los pagues.',
         }),
       );
     });
 
-    it('does not repeat what was already sent for this occurrence', async () => {
+    it('omits empty groups', async () => {
+      await service.notifyFixedExpensesDue(5, today, {
+        ...none,
+        dueTomorrow: [internet, agua],
+      });
+
+      expect(sentPayload().body).toBe(
+        'Mañana: Internet, Agua. Márcalos como pagados en Gastos fijos cuando los pagues.',
+      );
+    });
+
+    it('never shows amounts on the lock screen', async () => {
+      await service.notifyFixedExpensesDue(5, today, {
+        dueToday: [luz],
+        dueTomorrow: [agua],
+        overdue: [renta],
+      });
+
+      const { subject, body } = sentPayload();
+      expect(`${subject} ${body}`).not.toMatch(/\$|\d+\.\d{2}|300/);
+    });
+
+    it('sends nothing when there is nothing to remind', async () => {
+      await service.notifyFixedExpensesDue(5, today, none);
+
+      expect(pushProvider.send).not.toHaveBeenCalled();
+      expect(logRepository.findSentSince).not.toHaveBeenCalled();
+    });
+
+    it('sends at most one reminder per day', async () => {
       logRepository.findSentSince.mockResolvedValue([
-        { metadata: { occurrence: '2026-11-30', fixedExpenseIds: [1] } },
+        {
+          metadata: {
+            day: '2026-11-30',
+            dueToday: [1],
+            dueTomorrow: [],
+            overdue: [],
+          },
+        },
       ]);
 
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo]);
+      await service.notifyFixedExpensesDue(5, today, {
+        ...none,
+        dueTomorrow: [internet],
+      });
 
       expect(pushProvider.send).not.toHaveBeenCalled();
       expect(mailProvider.send).not.toHaveBeenCalled();
     });
 
-    it('ignores what was sent for another occurrence', async () => {
+    it("counts an old-format log (occurrence) as today's send", async () => {
       logRepository.findSentSince.mockResolvedValue([
-        { metadata: { occurrence: '2026-10-30', fixedExpenseIds: [1] } },
+        { metadata: { occurrence: '2026-11-30', fixedExpenseIds: [1] } },
       ]);
 
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo]);
+      await service.notifyFixedExpensesDue(5, today, {
+        ...none,
+        dueToday: [luz],
+      });
+
+      expect(pushProvider.send).not.toHaveBeenCalled();
+    });
+
+    it("ignores yesterday's send, old format or new", async () => {
+      logRepository.findSentSince.mockResolvedValue([
+        { metadata: { occurrence: '2026-11-29', fixedExpenseIds: [1] } },
+        { metadata: { day: '2026-11-29', dueToday: [], dueTomorrow: [1] } },
+        { metadata: null },
+      ]);
+
+      await service.notifyFixedExpensesDue(5, today, {
+        ...none,
+        dueToday: [luz],
+      });
 
       expect(pushProvider.send).toHaveBeenCalledTimes(1);
     });
 
-    it('records what it sent, so a second run can skip it', async () => {
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo]);
+    it('records what it sent, keyed by day', async () => {
+      await service.notifyFixedExpensesDue(5, today, {
+        dueToday: [luz],
+        dueTomorrow: [internet],
+        overdue: [renta],
+      });
 
       expect(logRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
           type: NotificationType.FixedExpenseReminder,
-          metadata: { occurrence: '2026-11-30', fixedExpenseIds: [1] },
+          metadata: {
+            day: '2026-11-30',
+            dueToday: [1],
+            dueTomorrow: [3],
+            overdue: [4],
+          },
         }),
       );
     });
@@ -312,7 +390,10 @@ describe('NotificationsService', () => {
         fixedExpenseReminderEnabled: false,
       });
 
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo]);
+      await service.notifyFixedExpensesDue(5, today, {
+        ...none,
+        dueToday: [luz],
+      });
 
       expect(pushProvider.send).not.toHaveBeenCalled();
       expect(mailProvider.send).not.toHaveBeenCalled();
@@ -320,8 +401,9 @@ describe('NotificationsService', () => {
 
     it('falls back to email only if the email fallback is on', async () => {
       pushProvider.canDeliver.mockResolvedValue(false);
+      const reminders = { ...none, dueToday: [luz] };
 
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo]);
+      await service.notifyFixedExpensesDue(5, today, reminders);
       expect(mailProvider.send).toHaveBeenCalledTimes(1);
 
       mailProvider.send.mockClear();
@@ -330,7 +412,7 @@ describe('NotificationsService', () => {
         gmailReviewEmailEnabled: false,
       });
 
-      await service.notifyFixedExpensesDue(5, occurrence, [contabo]);
+      await service.notifyFixedExpensesDue(5, today, reminders);
       expect(mailProvider.send).not.toHaveBeenCalled();
     });
   });

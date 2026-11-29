@@ -27,6 +27,26 @@ function occurrenceMonth(date: Date) {
   return utcMonthRange(date.getUTCFullYear(), date.getUTCMonth());
 }
 
+export interface FixedExpenseReminders {
+  dueToday: FixedExpense[];
+  dueTomorrow: FixedExpense[];
+  overdue: FixedExpense[];
+}
+
+/** Tomorrow wins over overdue: on the last day of the month a bill due the
+ * 1st is next month's "mañana", not this month's "vencido". */
+function reminderGroup(
+  dueDate: Date,
+  today: Date,
+  tomorrow: Date,
+): keyof FixedExpenseReminders | null {
+  if (resolveOccurrenceDate(dueDate, tomorrow).getTime() === tomorrow.getTime())
+    return 'dueTomorrow';
+  const occurrence = resolveOccurrenceDate(dueDate, today).getTime();
+  if (occurrence === today.getTime()) return 'dueToday';
+  return occurrence < today.getTime() ? 'overdue' : null;
+}
+
 @Injectable()
 export class FixedExpensesService {
   constructor(
@@ -87,22 +107,30 @@ export class FixedExpensesService {
     });
   }
 
-  /** Fixed expenses with a reminder whose occurrence is `today`, by user. */
-  async findRemindersDueOn(today: Date) {
+  /**
+   * Fixed expenses with a reminder, by user, grouped by where `today` falls
+   * against their occurrence: due tomorrow (that occurrence may be next
+   * month's), due today, or overdue (this month's occurrence already passed).
+   * Paid ones are still in here; see filterUnpaid.
+   */
+  async findRemindersDue(today: Date, tomorrow: Date) {
     const fixedExpenses =
       await this.fixedExpensesRepository.findManyWithReminder();
-    const dueByUser = new Map<number, FixedExpense[]>();
+    const remindersByUser = new Map<number, FixedExpenseReminders>();
 
     for (const fixedExpense of fixedExpenses) {
-      const occurrence = resolveOccurrenceDate(fixedExpense.dueDate, today);
-      if (occurrence.getTime() !== today.getTime()) continue;
-      dueByUser.set(fixedExpense.userId, [
-        ...(dueByUser.get(fixedExpense.userId) ?? []),
-        fixedExpense,
-      ]);
+      const group = reminderGroup(fixedExpense.dueDate, today, tomorrow);
+      if (!group) continue;
+      const reminders = remindersByUser.get(fixedExpense.userId) ?? {
+        dueToday: [],
+        dueTomorrow: [],
+        overdue: [],
+      };
+      reminders[group].push(fixedExpense);
+      remindersByUser.set(fixedExpense.userId, reminders);
     }
 
-    return dueByUser;
+    return remindersByUser;
   }
 
   /** Of a user's `fixedExpenses`, those not paid in `date`'s month. */

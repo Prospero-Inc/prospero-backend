@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { FixedExpense } from '@prisma/client';
 import { mapWithConcurrency } from 'src/lib/concurrency/map-with-concurrency';
 import { APP_TIME_ZONE, resolveLocalDate } from 'src/lib/dates/local-date';
 import { NotificationsService } from 'src/module/notifications/services/notifications.service';
@@ -8,11 +9,13 @@ import { FixedExpensesService } from '../services/fixed-expenses.service';
 
 const REMINDER_CONCURRENCY = 5;
 const REMINDER_LOCK_TTL_MS = 30 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Tells each user, on the morning a fixed expense is due, that it's still
- * unpaid. It only reminds: marking it as paid stays the user's call, since
- * the charge may not have happened.
+ * Every morning tells each user which fixed expenses are still unpaid: due
+ * tomorrow, due today, or overdue this month (repeated daily until paid or
+ * the month rolls over). It only reminds: marking it as paid stays the
+ * user's call, since the charge may not have happened.
  */
 @Injectable()
 export class FixedExpenseReminderScheduler {
@@ -35,23 +38,37 @@ export class FixedExpenseReminderScheduler {
 
   private async remindAll(): Promise<void> {
     const today = resolveLocalDate(new Date(), APP_TIME_ZONE);
-    const dueByUser = await this.fixedExpensesService.findRemindersDueOn(today);
+    const tomorrow = new Date(today.getTime() + DAY_MS);
+    const remindersByUser = await this.fixedExpensesService.findRemindersDue(
+      today,
+      tomorrow,
+    );
 
     await mapWithConcurrency(
-      [...dueByUser],
+      [...remindersByUser],
       REMINDER_CONCURRENCY,
-      async ([userId, fixedExpenses]) => {
+      async ([userId, reminders]) => {
         try {
-          const unpaid = await this.fixedExpensesService.filterUnpaid(
-            userId,
-            fixedExpenses,
-            today,
-          );
-          if (unpaid.length > 0) {
+          const unpaid = (fixedExpenses: FixedExpense[], date: Date) =>
+            fixedExpenses.length === 0
+              ? Promise.resolve([])
+              : this.fixedExpensesService.filterUnpaid(
+                  userId,
+                  fixedExpenses,
+                  date,
+                );
+          // Tomorrow's occurrence may be next month's, so it's checked
+          // against tomorrow's month; overdue ones against this month's.
+          const [dueToday, dueTomorrow, overdue] = await Promise.all([
+            unpaid(reminders.dueToday, today),
+            unpaid(reminders.dueTomorrow, tomorrow),
+            unpaid(reminders.overdue, today),
+          ]);
+          if (dueToday.length + dueTomorrow.length + overdue.length > 0) {
             await this.notificationsService.notifyFixedExpensesDue(
               userId,
               today,
-              unpaid,
+              { dueToday, dueTomorrow, overdue },
             );
           }
         } catch (error) {
