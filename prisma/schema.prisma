@@ -62,7 +62,7 @@ enum PayFrequency {
 model Transaction {
   id                Int                     @id @default(autoincrement())
   userId            Int                     @map("user_id")
-  user              User                    @relation(fields: [userId], references: [id])
+  user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount            Float
   /// Integer-cents twin of `amount` (D3, double-write phase).
   amountCents       Int?                    @map("amount_cents")
@@ -110,7 +110,7 @@ enum PeriodOverride {
 model FixedExpense {
   id             Int            @id @default(autoincrement())
   userId         Int            @map("user_id")
-  user           User           @relation(fields: [userId], references: [id])
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount         Float
   /// Integer-cents twin of `amount` (D3, double-write phase).
   amountCents    Int?           @map("amount_cents")
@@ -130,7 +130,7 @@ model FixedExpense {
 model Salary {
   id                      Int                   @id @default(autoincrement())
   userId                  Int                   @map("user_id")
-  user                    User                  @relation(fields: [userId], references: [id])
+  user                    User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount                  Float
   /// Integer-cents twin of `amount` (D3, double-write phase).
   amountCents             Int?                  @map("amount_cents")
