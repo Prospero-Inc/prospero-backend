@@ -15,6 +15,12 @@ export interface NotificationEmailContent {
 const withTrailingSlash = (url?: string) =>
   url ? url.replace(/\/?$/, '/') : url;
 
+/** Served by the front from public/brand/; undefined hides the <img>. */
+const emailLogoUrl = (configService: ConfigService) => {
+  const appBaseUrl = withTrailingSlash(configService.get('APP_BASE_URL'));
+  return appBaseUrl ? `${appBaseUrl}brand/email-logo.png` : undefined;
+};
+
 @Injectable()
 export class MailService {
   #logger = new Logger(MailService.name);
@@ -44,6 +50,7 @@ export class MailService {
       context: {
         userName: username,
         verificationLink,
+        logoUrl: emailLogoUrl(configService),
       },
     });
   }
@@ -58,6 +65,7 @@ export class MailService {
       context: {
         userName: user.username,
         resetPasswordLink,
+        logoUrl: emailLogoUrl(configService),
       },
     });
   }
@@ -71,6 +79,7 @@ export class MailService {
    * notification type needs materially different layout.
    */
   async sendNotificationEmail(user: User, content: NotificationEmailContent) {
+    const configService = new ConfigService();
     await this.mailerService.sendMail({
       to: user.email,
       subject: content.subject,
@@ -81,6 +90,7 @@ export class MailService {
         body: content.body,
         ctaUrl: content.ctaUrl,
         ctaLabel: content.ctaLabel,
+        logoUrl: emailLogoUrl(configService),
       },
     });
   }

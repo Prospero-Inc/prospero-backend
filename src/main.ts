@@ -30,8 +30,8 @@ async function bootstrap() {
   // API docs only outside production: they map every endpoint for anyone.
   if (process.env.NODE_ENV !== 'production') {
     const config = new DocumentBuilder()
-      .setTitle('Prospero API documentation UNAB!!!!!!!!!')
-      .setDescription('The Prospero API description')
+      .setTitle('Alcanza API documentation UNAB!!!!!!!!!')
+      .setDescription('The Alcanza API description')
       .setVersion('1.0')
       .addServer('http://localhost:3000/api/', 'Local environment')
       .addServer('http://31.220.97.169:3000/api/', 'Staging')
