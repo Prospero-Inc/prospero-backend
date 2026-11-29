@@ -278,6 +278,15 @@ describe('Delete account (e2e, Postgres)', () => {
       .expect(401);
   });
 
+  it('deletes a user with no Gmail connected without calling Google', async () => {
+    const { userId, accessToken } = await createUser('del-nogmail');
+
+    await deleteAccount(accessToken, { password: PASSWORD }).expect(204);
+
+    expect(revokePost).not.toHaveBeenCalled();
+    expect(await prisma.user.count({ where: { id: userId } })).toBe(0);
+  });
+
   it('with 2FA, rejects the password alone and accepts a valid code', async () => {
     const secret = speakeasy.generateSecret().base32;
     const { userId, accessToken } = await createUser('del-2fa', {

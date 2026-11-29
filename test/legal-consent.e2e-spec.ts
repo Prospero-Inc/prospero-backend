@@ -210,5 +210,28 @@ describe('Legal consent (e2e, Postgres)', () => {
       expect(ids).not.toContain(old.userId);
       expect(ids).not.toContain(never.userId);
     });
+
+    it('resumes a paused connection once the user accepts the current version', async () => {
+      const { userId, token } = await createUser('legal-resume', '2020-01-01');
+      await prisma.gmailConnection.create({
+        data: {
+          userId,
+          encryptedAccessToken: 'x',
+          encryptedRefreshToken: 'x',
+        },
+      });
+      const candidates = () =>
+        app
+          .get(GmailOAuthService)
+          .listConnectionsForAutoSync()
+          .then((list) => list.map((connection) => connection.userId));
+      expect(await candidates()).not.toContain(userId);
+
+      await post('/api/auth/accept-terms')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
+
+      expect(await candidates()).toContain(userId);
+    });
   });
 });

@@ -46,6 +46,19 @@ describe('PrismaExceptionFilter', () => {
     expect(status).toHaveBeenCalledWith(401);
   });
 
+  it('keeps a P2003 on any other FK as a 500', () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    new PrismaExceptionFilter().catch(
+      prismaError('P2003', {
+        field_name: 'transactions_fixed_expense_id_fkey',
+      }),
+      host,
+    );
+
+    expect(status).toHaveBeenCalledWith(500);
+  });
+
   it('logs the unexpected ones, without leaking Prisma details to the client', () => {
     const log = jest
       .spyOn(Logger.prototype, 'error')
