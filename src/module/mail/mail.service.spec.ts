@@ -24,6 +24,8 @@ describe('MailService', () => {
   });
 
   it('sendNotificationEmail renders the shared notification template', async () => {
+    const originalBase = process.env.APP_BASE_URL;
+    process.env.APP_BASE_URL = 'https://app.example.com/';
     const user = {
       email: 'user@example.com',
       username: 'user',
@@ -47,8 +49,62 @@ describe('MailService', () => {
         body: 'Revísalos cuando puedas.',
         ctaUrl: 'https://app.prospero.com/transactions',
         ctaLabel: 'Revisar movimientos',
+        logoUrl: 'https://app.example.com/brand/email-logo.png',
       },
     });
+    process.env.APP_BASE_URL = originalBase;
+  });
+
+  describe('logoUrl', () => {
+    const originalEnv = process.env;
+    const user = {
+      id: 7,
+      email: 'user@example.com',
+      username: 'user',
+      activationToken: 'tok-123',
+    } as any;
+    const sends: Array<[string, () => Promise<void>]> = [
+      ['verification', () => service.sendVerificationUsers(user)],
+      ['reset password', () => service.sendResetPassword(user, 'reset-tok')],
+      [
+        'notification',
+        () => service.sendNotificationEmail(user, { subject: 's', body: 'b' }),
+      ],
+    ];
+
+    beforeEach(() => {
+      process.env = { ...originalEnv };
+    });
+
+    afterEach(() => {
+      process.env = originalEnv;
+    });
+
+    it.each(sends)(
+      '%s email points the logo at the front, adding a missing slash',
+      async (_name, send) => {
+        process.env.APP_BASE_URL = 'https://app.example.com';
+
+        await send();
+
+        expect(mailerService.sendMail.mock.calls[0][0].context.logoUrl).toBe(
+          'https://app.example.com/brand/email-logo.png',
+        );
+      },
+    );
+
+    it.each(sends)(
+      '%s email omits the logo without APP_BASE_URL',
+      async (_name, send) => {
+        delete process.env.APP_BASE_URL;
+
+        await send();
+
+        expect(
+          mailerService.sendMail.mock.calls[0][0].context.logoUrl,
+        ).toBeUndefined();
+      },
+    );
   });
 
   describe('sendVerificationUsers', () => {
