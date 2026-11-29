@@ -4,7 +4,12 @@ import { FixedExpensesService } from '../services/fixed-expenses.service';
 
 const d = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
-const fixedExpense = (id: number, userId: number, dueDate: string) => ({
+const fixedExpense = (
+  id: number,
+  userId: number,
+  dueDate: string,
+  createdAt = new Date('2024-01-01T12:00:00.000Z'),
+) => ({
   id,
   userId,
   amount: 15,
@@ -13,6 +18,7 @@ const fixedExpense = (id: number, userId: number, dueDate: string) => ({
   dueDate: d(dueDate),
   reminder: true,
   description: null,
+  createdAt,
 });
 
 const none = { dueToday: [], dueTomorrow: [], overdue: [] };
@@ -129,6 +135,43 @@ describe('FixedExpenseReminderScheduler', () => {
     payments = [{ fixedExpenseId: 1, date: d('2026-11-10') }];
     await runOn('2026-11-26');
     expect(notificationsService.notifyFixedExpensesDue).not.toHaveBeenCalled();
+  });
+
+  it('is not overdue for an occurrence before it existed, and is reminded normally next month', async () => {
+    // Created Nov 20 at 7 p. m. in El Salvador (already Nov 21 in UTC).
+    const due = fixedExpense(
+      1,
+      5,
+      '2024-01-05',
+      new Date('2026-11-21T01:00:00.000Z'),
+    );
+    repository.findManyWithReminder.mockResolvedValue([due]);
+
+    await runOn('2026-11-21');
+    expect(notificationsService.notifyFixedExpensesDue).not.toHaveBeenCalled();
+    await runOn('2026-11-30');
+    expect(notificationsService.notifyFixedExpensesDue).not.toHaveBeenCalled();
+
+    await runOn('2026-12-04');
+    expectReminded(5, '2026-12-04', { dueTomorrow: [due] });
+    await runOn('2026-12-05');
+    expectReminded(5, '2026-12-05', { dueToday: [due] });
+    await runOn('2026-12-06');
+    expectReminded(5, '2026-12-06', { overdue: [due] });
+  });
+
+  it('counts the occurrence on its creation day as overdue the next morning', async () => {
+    const due = fixedExpense(
+      1,
+      5,
+      '2024-01-05',
+      new Date('2026-11-05T20:00:00.000Z'),
+    );
+    repository.findManyWithReminder.mockResolvedValue([due]);
+
+    await runOn('2026-11-06');
+
+    expectReminded(5, '2026-11-06', { overdue: [due] });
   });
 
   it("stops calling last month's bill overdue once the month rolls over", async () => {

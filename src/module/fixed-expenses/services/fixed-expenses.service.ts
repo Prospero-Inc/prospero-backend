@@ -12,7 +12,11 @@ import {
   resolveOccurrenceDate,
   resolveReferenceDate,
 } from '../occurrence.util';
-import { utcMonthRange } from 'src/lib/dates/local-date';
+import {
+  APP_TIME_ZONE,
+  resolveLocalDate,
+  utcMonthRange,
+} from 'src/lib/dates/local-date';
 
 /** Prisma's unique-constraint-violation error code. */
 const UNIQUE_CONSTRAINT_VIOLATION = 'P2002';
@@ -34,9 +38,10 @@ export interface FixedExpenseReminders {
 }
 
 /** Tomorrow wins over overdue: on the last day of the month a bill due the
- * 1st is next month's "mañana", not this month's "vencido". */
+ * 1st is next month's "mañana", not this month's "vencido". An occurrence
+ * before the expense existed (its local creation day) is never overdue. */
 function reminderGroup(
-  dueDate: Date,
+  { dueDate, createdAt }: Pick<FixedExpense, 'dueDate' | 'createdAt'>,
   today: Date,
   tomorrow: Date,
 ): keyof FixedExpenseReminders | null {
@@ -44,7 +49,10 @@ function reminderGroup(
     return 'dueTomorrow';
   const occurrence = resolveOccurrenceDate(dueDate, today).getTime();
   if (occurrence === today.getTime()) return 'dueToday';
-  return occurrence < today.getTime() ? 'overdue' : null;
+  const createdOn = resolveLocalDate(createdAt, APP_TIME_ZONE).getTime();
+  return occurrence < today.getTime() && occurrence >= createdOn
+    ? 'overdue'
+    : null;
 }
 
 @Injectable()
@@ -119,7 +127,7 @@ export class FixedExpensesService {
     const remindersByUser = new Map<number, FixedExpenseReminders>();
 
     for (const fixedExpense of fixedExpenses) {
-      const group = reminderGroup(fixedExpense.dueDate, today, tomorrow);
+      const group = reminderGroup(fixedExpense, today, tomorrow);
       if (!group) continue;
       const reminders = remindersByUser.get(fixedExpense.userId) ?? {
         dueToday: [],

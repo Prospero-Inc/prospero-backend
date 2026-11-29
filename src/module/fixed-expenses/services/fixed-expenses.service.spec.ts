@@ -223,6 +223,7 @@ describe('FixedExpensesService', () => {
       id,
       userId,
       dueDate: d(dueDate),
+      createdAt: d('2024-01-01'),
     });
 
     it('groups by user into due today, due tomorrow and overdue', async () => {
