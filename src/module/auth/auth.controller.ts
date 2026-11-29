@@ -196,6 +196,20 @@ export class AuthController {
     };
   }
 
+  @Post('accept-terms')
+  @HttpCode(204)
+  @ApiBearerAuth('JWT-auth')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({
+    summary:
+      'Aceptar la versión vigente de los Términos y la Política de privacidad',
+  })
+  @ApiResponse({ status: 204, description: 'Aceptación registrada.' })
+  @ApiResponse({ status: 401, description: 'Usuario no autorizado.' })
+  async acceptTerms(@Request() req): Promise<void> {
+    await this.usersService.acceptTerms(req.user.userId);
+  }
+
   @Patch('profile')
   @ApiBearerAuth('JWT-auth')
   @UseGuards(JwtAuthGuard)

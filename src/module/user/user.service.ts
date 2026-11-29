@@ -188,13 +188,24 @@ export class UserService {
         needsPercent: true,
         wantsPercent: true,
         savingsPercent: true,
+        termsVersion: true,
       },
     });
 
     if (!user) {
       throw new UnauthorizedException('Could not find user');
     }
-    return user;
+    const { termsVersion, ...profile } = user;
+    // The backend decides, so the front never hardcodes the version.
+    return { ...profile, needsTermsAcceptance: termsVersion !== LEGAL_VERSION };
+  }
+
+  /** Records acceptance of the current version (never one sent by the client). */
+  async acceptTerms(id: number): Promise<void> {
+    await this.prisma.user.update({
+      where: { id },
+      data: { termsVersion: LEGAL_VERSION, termsAcceptedAt: new Date() },
+    });
   }
 
   async updateProfile(id: number, data: UpdateUserDto) {

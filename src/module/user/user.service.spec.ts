@@ -93,4 +93,35 @@ describe('UserService (legal consent)', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('findProfileById', () => {
+    it.each([
+      [null, true],
+      ['2020-01-01', true],
+      [LEGAL_VERSION, false],
+    ])(
+      'termsVersion %p gives needsTermsAcceptance %p',
+      async (termsVersion, needsTermsAcceptance) => {
+        prisma.user.findUnique.mockResolvedValue({ id: 1, termsVersion });
+
+        const profile = await service.findProfileById(1);
+
+        expect(profile).toEqual({ id: 1, needsTermsAcceptance });
+      },
+    );
+  });
+
+  describe('acceptTerms', () => {
+    it('stores the current version, not one from the client', async () => {
+      await service.acceptTerms(4);
+
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: 4 },
+        data: {
+          termsVersion: LEGAL_VERSION,
+          termsAcceptedAt: expect.any(Date),
+        },
+      });
+    });
+  });
 });
