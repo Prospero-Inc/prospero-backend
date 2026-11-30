@@ -216,9 +216,15 @@ through its PostgREST API. Every migration that creates a table must also run
   computation to annotate each item with `paidThisCycle: boolean`, so the frontend never
   reimplements occurrence logic. `FixedExpenseReminderScheduler` (daily, 6:00 a. m.
   `America/El_Salvador`, under the scheduler lock) sends one notification per user for the
-  fixed expenses with `reminder` whose occurrence is today and aren't paid; a user's failure
-  doesn't stop the rest, and `NotificationLog` keeps a second run from notifying twice. It only
-  reminds: nothing creates a `Transaction` on its own.
+  unpaid fixed expenses with `reminder`, grouped as due tomorrow (`resolveOccurrenceDate(due,
+  today+1)` is tomorrow, checked against tomorrow's month, so a bill due the 1st reminds on the
+  previous month's last day), due today, and overdue (this month's occurrence already passed;
+  repeated every morning until paid or the month rolls over; never for an occurrence before the
+  expense's local `createdAt` day). Tomorrow wins over overdue for the
+  same bill. A reminder with only overdue bills is push-only (`pushOnly`, no daily email). Text has names only, never amounts (lock screen), Spanish only. A user's failure
+  doesn't stop the rest, and `NotificationLog` (`metadata.day`, or `occurrence` on pre-2026-11-29
+  rows) caps it at one reminder per user per day. It only reminds: nothing creates a
+  `Transaction` on its own. `CreateFixedExpenseDto.reminder` is required (the front sends it).
 - **merchant-rules** (`src/module/merchant-rules/`) — learned per-user `MerchantRule`
   (`merchantKey` → `BudgetCategory`). `normalizeMerchantKey` (lowercase, no accents, no branch
   numbers like `#123`/`suc 4`/digits, punctuation → space, collapsed spaces; empty key is never
@@ -318,10 +324,9 @@ See `../docs/spec.md`. Auth, the salary/profile IDORs, transactions CRUD, dynami
 paid-into-a-transaction), Gmail bank-email ingestion (`gmail`, `gmail-sync`, `review-queue`),
 legal consent and account deletion are now implemented — see the modules above. Frontend is
 wired to all of it (`prospero-front/CLAUDE.md`). What's still genuinely missing:
-- Push notifications exist only for Gmail review-pending (see **notifications** above); budget
-  threshold alerts (spec §8) and fixed-expense reminders are not built — `FixedExpense.reminder`
-  is stored but nothing reads it yet. The frontend service worker/opt-in UI lives in
-  `prospero-front`.
+- Push notifications exist for Gmail review-pending, Gmail disconnected and fixed-expense
+  reminders (see **notifications** and **fixed-expenses** above); budget threshold alerts
+  (spec §8) are not built. The frontend service worker/opt-in UI lives in `prospero-front`.
 
 Confirm with the co-founder before building any of the still-missing items — treat them as
 separate planned phases, not something to start opportunistically.
