@@ -27,6 +27,8 @@ export interface NotificationPayload {
    * later debugging/analytics (e.g. `{ pendingCount: 3 }`) — never used to
    * render the message itself, that's `subject`/`body`. */
   readonly metadata?: Record<string, unknown>;
+  /** Never falls back to email (e.g. a repeated daily reminder). */
+  readonly pushOnly?: boolean;
 }
 
 /**
