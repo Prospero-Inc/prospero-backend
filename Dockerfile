@@ -49,8 +49,13 @@ COPY --from=builder /usr/src/app/public ./public
 # Instalar dependencias solo para producción
 RUN npm ci --omit=dev
 
+# Usuario sin privilegios que ya trae la imagen oficial de Node (uid 1000);
+# el código queda de root y solo lectura para él.
+USER node
+
 # Exponer el puerto de la aplicación
 EXPOSE 3000
 
-# Comando para iniciar la aplicación
-CMD ["npm", "run", "start:prod"]
+# node directo (no npm): npm intenta escribir en ~/.npm, y el compose monta
+# el sistema de archivos en solo lectura.
+CMD ["node", "dist/main"]

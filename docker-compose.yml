@@ -6,9 +6,22 @@ services:
     # IMAGE_TAG = the commit SHA in the deploy job (or `rollback`);
     # `latest` only for a manual run without it.
     image: ghcr.io/prospero-inc/prospero-backend:${IMAGE_TAG:-latest}
+    # Hardening: no root capabilities, no privilege escalation (setuid),
+    # read-only filesystem (only /tmp is writable, in RAM) and a memory cap
+    # so a leak can't take the whole VPS down.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
     environment:
       NODE_ENV: production
       TZ: America/El_Salvador
+      # V8 heap below mem_limit: Node collects garbage before the kernel OOM-kills it.
+      NODE_OPTIONS: --max-old-space-size=384
       API_BASE_URL: ${API_BASE_URL}
       API_BASE_URL_RESET: ${API_BASE_URL_RESET}
       APP_BASE_URL: ${APP_BASE_URL}
